@@ -48,6 +48,25 @@ namespace NordvikManager.Application.UnitTests.Commands.Playlist
 
         private double PlaylistVolume(Guid id) => SeedContext().Playlists.AsNoTracking().Single(p => p.Id == id).Volume;
 
+        [Fact]
+        public async Task UpdatePlaylist_SetsHideTrackNames_AndKeepsItWhenNotGiven()
+        {
+            async Task Update(bool? hide) => await new UpdatePlaylistCommandHandler(Db, Mapper, Permissions, mediator.Object).Handle(new UpdatePlaylistCommand
+            {
+                GameId = gameId, Player = Gm(), PlaylistId = playlistId, Name = "Tavern", Description = "",
+                ResourceIds = new List<Guid> { loud, normal }, HideTrackNames = hide,
+            }, CancellationToken.None);
+            bool Hidden() => SeedContext().Playlists.AsNoTracking().Single(p => p.Id == playlistId).HideTrackNames;
+
+            Assert.False(Hidden());
+            await Update(true);
+            Assert.True(Hidden());
+            await Update(null);
+            Assert.True(Hidden());
+            await Update(false);
+            Assert.False(Hidden());
+        }
+
         private Task UpdateVolume(double? volume) =>
             new UpdatePlaylistCommandHandler(Db, Mapper, Permissions, mediator.Object).Handle(new UpdatePlaylistCommand
             {

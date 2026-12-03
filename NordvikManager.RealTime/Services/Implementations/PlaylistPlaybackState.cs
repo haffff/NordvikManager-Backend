@@ -1,6 +1,7 @@
 using NordvikManager.Domain.Enums;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NordvikManager.Services.Implementations
 {
@@ -23,6 +24,19 @@ namespace NordvikManager.Services.Implementations
         /// <summary>Tracks with a volume of their own (file volume), by id.</summary>
         public Dictionary<Guid, double> TrackVolumes { get; set; } = new();
 
+        /// <summary>The tracks' names, by id. Not sent whole: upcoming names could be spoilers.</summary>
+        public Dictionary<Guid, string> TrackNames { get; set; } = new();
+
+        public bool HideTrackNames { get; set; }
+
+        /// <summary>The names of what is heard now: one track, or all of a concurrent playlist's. None when hidden.</summary>
+        public List<string> NowPlaying() =>
+            (HideTrackNames ? Enumerable.Empty<Guid>()
+            : Mode == PlaybackMode.Concurrent ? TrackOrder : TrackOrder.Skip(CurrentTrackIndex).Take(1))
+            .Where(TrackNames.ContainsKey)
+            .Select(id => TrackNames[id])
+            .ToList();
+
         /// <summary>What clients get in playlist_play and on resync (GetCurrentPlayback).</summary>
         public object ToMessage() => new
         {
@@ -36,6 +50,7 @@ namespace NordvikManager.Services.Implementations
             isPaused = IsPaused,
             volume = Volume,
             trackVolumes = TrackVolumes,
+            nowPlaying = NowPlaying(),
         };
     }
 }

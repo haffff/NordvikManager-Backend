@@ -84,6 +84,12 @@ namespace NordvikManager.Controllers
         public async Task<IActionResult> AdvanceTrack([FromQuery] Guid gameId, [FromBody] PlaylistIdRequest request)
             => (await endpoints.AdvanceTrack(CurrentUser, gameId, request)).ToActionResult();
 
+        [HttpPost]
+        [Authorize]
+        [Route("PreviousTrack")]
+        public async Task<IActionResult> PreviousTrack([FromQuery] Guid gameId, [FromBody] PlaylistIdRequest request)
+            => (await endpoints.PreviousTrack(CurrentUser, gameId, request)).ToActionResult();
+
         [HttpGet]
         [Authorize]
         [Route("GetCurrentPlayback")]

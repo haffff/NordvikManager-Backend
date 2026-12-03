@@ -34,6 +34,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Playlist
             Assert.Equal(CommandResponse.Ok, result.Response);
             Assert.True(result.Repeat);
             Assert.Equal(PlaybackMode.Sequential, result.Mode);
+            Assert.Equal(trackIds.OrderBy(x => x), result.TrackNames.Keys.OrderBy(x => x));
             Assert.Equal(trackIds.OrderBy(x => x), result.TrackOrder.OrderBy(x => x));
             Assert.Empty(Db.ChangeTracker.Entries<ResourceModel>());
         }
@@ -77,6 +78,28 @@ namespace NordvikManager.Application.UnitTests.Commands.Playlist
             }, CancellationToken.None);
 
             Assert.True(result.Ended);
+        }
+
+        [Theory]
+        [InlineData(2, false, 1)]
+        [InlineData(1, true, 0)]
+        [InlineData(0, true, 2)]  // repeats: wraps to the last
+        [InlineData(0, false, 0)] // doesn't: the first again
+        public async Task Back_GoesToThePreviousTrackInTheSameOrder(int from, bool repeat, int expected)
+        {
+            var (gameId, playlistId, trackIds) = SeedPlaylist(3);
+
+            var result = await Advance().Handle(new AdvancePlaylistTrackCommand
+            {
+                GameId = gameId, PlaylistId = playlistId, Player = Player(),
+                CurrentTrackOrder = trackIds, CurrentTrackIndex = from, Repeat = repeat, Shuffle = true, Back = true,
+            }, CancellationToken.None);
+
+            Assert.False(result.Ended);
+            Assert.Equal(expected, result.NextTrackIndex);
+            Assert.Equal(trackIds[expected], result.NextTrackId);
+            Assert.NotNull(result.NextTrackName);
+            Assert.Equal(trackIds, result.NextTrackOrder);
         }
     }
 }

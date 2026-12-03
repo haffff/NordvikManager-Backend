@@ -71,6 +71,7 @@ namespace NordvikManager.Api.Endpoints
                 Kind        = request.Kind,
                 ResourceIds = request.ResourceIds,
                 Volume      = request.Volume,
+                HideTrackNames = request.HideTrackNames,
                 TreeParentId = request.TreeParentId,
             });
 
@@ -99,6 +100,7 @@ namespace NordvikManager.Api.Endpoints
                 Kind        = request.Kind,
                 ResourceIds = request.ResourceIds,
                 Volume      = request.Volume,
+                HideTrackNames = request.HideTrackNames,
             });
 
             // Playing now: everyone hears the new volume straight away.
@@ -108,6 +110,16 @@ namespace NordvikManager.Api.Endpoints
                 playing.Volume = Math.Clamp(request.Volume.Value, 0, 1);
                 await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistVolume,
                     new { playlistId = request.Id, volume = playing.Volume });
+            }
+
+            // Playing now: the names show or go straight away, without waiting for the next track.
+            if (result == CommandResponse.Ok && request.HideTrackNames is bool hide
+                && _lobbyService.GetLobby(gameId)?.ActivePlaylistPlaybacks.TryGetValue(request.Id, out var shown) == true
+                && shown.HideTrackNames != hide)
+            {
+                shown.HideTrackNames = hide;
+                await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistNowPlaying,
+                    new { playlistId = request.Id, nowPlaying = shown.NowPlaying() });
             }
 
             await NotifyPlaylistChange(gameId, playerResult.Player, "update", request.Id);
@@ -200,7 +212,14 @@ namespace NordvikManager.Api.Endpoints
         }
 
         [ApiRoute("POST", "api/Playlist/AdvanceTrack")]
-        public async Task<ApiResult> AdvanceTrack(User? user, Guid gameId, PlaylistIdRequest request)
+        public Task<ApiResult> AdvanceTrack(User? user, Guid gameId, PlaylistIdRequest request)
+            => ChangeTrack(user, gameId, request, back: false);
+
+        [ApiRoute("POST", "api/Playlist/PreviousTrack")]
+        public Task<ApiResult> PreviousTrack(User? user, Guid gameId, PlaylistIdRequest request)
+            => ChangeTrack(user, gameId, request, back: true);
+
+        private async Task<ApiResult> ChangeTrack(User? user, Guid gameId, PlaylistIdRequest request, bool back)
         {
             var playerResult = await GetPlayerIfExists(gameId, user);
             if (playerResult?.Player == null)
@@ -217,6 +236,10 @@ namespace NordvikManager.Api.Endpoints
             if (request.FromTrackIndex.HasValue && request.FromTrackIndex.Value != state.CurrentTrackIndex)
                 return ApiResult.Ok(new { ended = false, skipped = true });
 
+            // Concurrent playlists play all their tracks at once: there is no next or previous.
+            if (state.Mode == PlaybackMode.Concurrent)
+                return ApiResult.Ok(new { ended = false, skipped = true });
+
             var result = await mediator.Send(new AdvancePlaylistTrackCommand
             {
                 GameId = gameId,
@@ -226,6 +249,7 @@ namespace NordvikManager.Api.Endpoints
                 CurrentTrackIndex = state.CurrentTrackIndex,
                 Shuffle = state.Shuffle,
                 Repeat = state.Repeat,
+                Back = back,
             });
 
             if (result.Response != CommandResponse.Ok)
@@ -242,6 +266,10 @@ namespace NordvikManager.Api.Endpoints
                 state.TrackOrder = result.NextTrackOrder;
                 state.CurrentTrackIndex = result.NextTrackIndex;
                 state.CurrentTrackStartedAtUtc = DateTime.UtcNow;
+                // Clients start the new track at once, so skipping a paused playlist resumes it.
+                state.IsPaused = false;
+                if (result.NextTrackId.HasValue && result.NextTrackName != null)
+                    state.TrackNames[result.NextTrackId.Value] = result.NextTrackName;
 
                 await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistTrackChange, new
                 {
@@ -250,6 +278,11 @@ namespace NordvikManager.Api.Endpoints
                     trackIndex = state.CurrentTrackIndex,
                     trackOrder = state.TrackOrder,
                     currentTrackStartedAtUtc = state.CurrentTrackStartedAtUtc,
+                    // For clients that joined while it was paused, and so don't hold it yet.
+                    repeat = state.Repeat,
+                    volume = state.Volume,
+                    trackVolumes = state.TrackVolumes,
+                    nowPlaying = state.NowPlaying(),
                 });
             }
 
