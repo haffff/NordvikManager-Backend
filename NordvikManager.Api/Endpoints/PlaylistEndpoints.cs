@@ -91,6 +91,7 @@ namespace NordvikManager.Api.Endpoints
                 GameId      = gameId,
                 Player      = playerResult.Player,
                 PlaylistId  = request.Id,
+                LoopedResourceIds = request.LoopedResourceIds,
                 Name        = request.Name,
                 Description = request.Description,
                 Mode        = request.Mode,

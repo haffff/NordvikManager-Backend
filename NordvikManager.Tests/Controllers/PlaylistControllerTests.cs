@@ -135,6 +135,19 @@ namespace NordvikManager.Tests.Controllers
         }
 
         [Fact]
+        public async Task UpdatePlaylist_PassesTheLoopedSounds_OrNoneWhenNotGiven()
+        {
+            var rain = Guid.NewGuid();
+            _mediator.Setup(m => m.Send(It.IsAny<UpdatePlaylistCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(CommandResponse.Ok);
+
+            await _controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = Guid.NewGuid(), Name = "Storm", Description = "", LoopedResourceIds = new List<Guid> { rain } });
+            await _controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = Guid.NewGuid(), Name = "Storm", Description = "" });
+
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.LoopedResourceIds != null && c.LoopedResourceIds.SequenceEqual(new[] { rain })), It.IsAny<CancellationToken>()), Times.Once);
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.LoopedResourceIds == null), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
         public async Task AddPlaylist_IntoAFolder_PassesTheFolder()
         {
             var folder = Guid.NewGuid();
