@@ -51,6 +51,8 @@ namespace NordvikManager.Services.Implementations
                     CurrentTrackStartedAtUtc = DateTime.UtcNow,
                     Volume = result.Volume,
                     TrackVolumes = result.TrackVolumes,
+                    TrackNames = result.TrackNames,
+                    HideTrackNames = result.HideTrackNames,
                 };
                 lobby.ActivePlaylistPlaybacks[playlistId] = state;
 

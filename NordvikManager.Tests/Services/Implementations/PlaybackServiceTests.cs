@@ -183,5 +183,26 @@ namespace NordvikManager.Tests.Services.Implementations
             Assert.Equal(0.8, sent.Data["volume"]!.ToObject<double>());
             Assert.Equal(0.5, sent.Data["trackVolumes"]![loudTrack.ToString()]!.ToObject<double>());
         }
+
+        [Theory]
+        [InlineData(PlaybackMode.Sequential, "Calm")]
+        [InlineData(PlaybackMode.Concurrent, "Calm", "Boss")]
+        public async Task PlayPlaylistAsync_TellsEveryoneOnlyTheNamesPlayingNow(PlaybackMode mode, params string[] expected)
+        {
+            var (calm, boss) = (Guid.NewGuid(), Guid.NewGuid());
+            var everyone = new RecordingConnection();
+            _lobby.ConnectedPlayers[new PlayerDTO { Id = Guid.NewGuid(), Name = "Someone" }] = new List<NordvikManager.WebRTC.IPlayerConnection> { everyone };
+            Answer<PlayPlaylistCommand, PlayPlaylistResult>(new PlayPlaylistResult
+            {
+                Response = CommandResponse.Ok, Mode = mode, TrackOrder = new List<Guid> { calm, boss },
+                TrackNames = new Dictionary<Guid, string> { [calm] = "Calm", [boss] = "Boss" },
+            });
+
+            await _service.PlayPlaylistAsync(_mediator.Object, _lobby, _player, Guid.NewGuid());
+
+            var sent = Assert.Single(everyone.Sent);
+            Assert.Equal(expected, sent.Data["nowPlaying"]!.ToObject<List<string>>());
+            Assert.Null(sent.Data["trackNames"]);
+        }
     }
 }

@@ -337,6 +337,7 @@ namespace NordvikManager.Application.Commands.Transfer
                 Repeat = dto.Repeat,
                 Kind = EntityTransferKinds.PlaylistKindOf(import.Request.Export.Kind),
                 Volume = dto.Volume,
+                HideTrackNames = dto.HideTrackNames,
                 ResourceIds = found.Values.Distinct().ToList(),
                 LoopedResourceIds = (dto.LoopedResourceIds ?? new()).Where(found.ContainsKey).Select(x => found[x]).Distinct().ToList(),
                 TreeParentId = import.TreeParentId,

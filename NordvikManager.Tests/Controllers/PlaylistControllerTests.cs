@@ -312,6 +312,41 @@ namespace NordvikManager.Tests.Controllers
             Assert.Equal(nextOrder, state.TrackOrder);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangingTrack_ResumesAPausedPlaylist_AndSaysWhichWay(bool back)
+        {
+            var (lobby, controller) = WithLobby();
+            var playlistId = Guid.NewGuid();
+            var order = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState { PlaylistId = playlistId, TrackOrder = order, CurrentTrackIndex = 1, IsPaused = true };
+            var index = back ? 0 : 2;
+            _mediator.Setup(m => m.Send(It.Is<AdvancePlaylistTrackCommand>(c => c.Back == back), It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(new AdvancePlaylistTrackResult { Response = CommandResponse.Ok, NextTrackOrder = order, NextTrackIndex = index, NextTrackId = order[index] });
+            var request = new PlaylistIdRequest { PlaylistId = playlistId, FromTrackIndex = 1 };
+
+            var result = back
+                ? await controller.PreviousTrack(Guid.NewGuid(), request)
+                : await controller.AdvanceTrack(Guid.NewGuid(), request);
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.Equal(index, lobby.ActivePlaylistPlaybacks[playlistId].CurrentTrackIndex);
+            Assert.False(lobby.ActivePlaylistPlaybacks[playlistId].IsPaused);
+        }
+
+        [Fact]
+        public async Task PreviousTrack_DoesNothing_ForAConcurrentPlaylist()
+        {
+            var (lobby, controller) = WithLobby();
+            var playlistId = Guid.NewGuid();
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState { PlaylistId = playlistId, Mode = PlaybackMode.Concurrent };
+
+            await controller.PreviousTrack(Guid.NewGuid(), new PlaylistIdRequest { PlaylistId = playlistId });
+
+            _mediator.Verify(m => m.Send(It.IsAny<AdvancePlaylistTrackCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
         // =========================================================================
         // GetCurrentPlayback
         // =========================================================================
@@ -359,6 +394,26 @@ namespace NordvikManager.Tests.Controllers
             Assert.Equal(0.4, lobby.ActivePlaylistPlaybacks[playlistId].Volume);
             var volume = Assert.Single(sent, c => c.Command == WebSocketCommandNames.PlaylistVolume);
             Assert.Equal((playlistId, 0.4), (volume.Data["playlistId"]!.ToObject<Guid>(), volume.Data["volume"]!.ToObject<double>()));
+        }
+
+        [Fact]
+        public async Task UpdatePlaylist_HidingTrackNames_TakesThemAwayWhileItPlays()
+        {
+            var (lobby, controller) = WithLobby();
+            var sent = Listener(lobby);
+            var (playlistId, track) = (Guid.NewGuid(), Guid.NewGuid());
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState
+            {
+                PlaylistId = playlistId, TrackOrder = { track }, TrackNames = { [track] = "Final boss" },
+            };
+            Assert.Equal(new[] { "Final boss" }, lobby.ActivePlaylistPlaybacks[playlistId].NowPlaying());
+            _mediator.Setup(m => m.Send(It.IsAny<UpdatePlaylistCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(CommandResponse.Ok);
+
+            await controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = playlistId, Name = "Boss", Description = "", HideTrackNames = true });
+
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.HideTrackNames == true), It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Empty(lobby.ActivePlaylistPlaybacks[playlistId].NowPlaying());
+            Assert.Empty(Assert.Single(sent, c => c.Command == WebSocketCommandNames.PlaylistNowPlaying).Data["nowPlaying"]!);
         }
 
         [Fact]

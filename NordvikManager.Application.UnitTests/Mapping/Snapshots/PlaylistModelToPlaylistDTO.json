@@ -2,6 +2,7 @@
   "emptyCollections": {
     "Description": "text25",
     "GameId": "00000000-0000-0000-0000-000000000003",
+    "HideTrackNames": true,
     "Id": "00000000-0000-0000-0000-000000000002",
     "Kind": 1,
     "LoopedResourceIds": [],
@@ -15,10 +16,11 @@
   "filled": {
     "Description": "text36",
     "GameId": "00000000-0000-0000-0000-000000000003",
+    "HideTrackNames": true,
     "Id": "00000000-0000-0000-0000-000000000002",
     "Kind": 1,
     "LoopedResourceIds": [
-      "00000000-0000-0000-0000-000000000043"
+      "00000000-0000-0000-0000-000000000044"
     ],
     "Mode": 1,
     "Name": "text35",
@@ -30,6 +32,7 @@
   "fresh": {
     "Description": null,
     "GameId": "00000000-0000-0000-0000-000000000000",
+    "HideTrackNames": false,
     "Id": "00000000-0000-0000-0000-000000000000",
     "Kind": 0,
     "LoopedResourceIds": [],

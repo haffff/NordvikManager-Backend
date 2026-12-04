@@ -39,10 +39,31 @@ namespace NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack
             // Track ids only: loading the tracks would read their file bytes.
             var playlist = await dbContext.Playlists
                 .Where(p => p.Id == request.PlaylistId && p.GameId == request.GameId)
-                .Select(p => new { TrackIds = p.Resources.Select(r => r.Id).ToList() })
+                .Select(p => new { Tracks = p.Resources.Select(r => new { r.Id, r.Name }).ToList() })
                 .FirstOrDefaultAsync(cancellationToken);
 
             Guard.NotFound(playlist, "Playlist", request.PlaylistId);
+
+            string? NameOf(Guid trackId) => playlist.Tracks.FirstOrDefault(t => t.Id == trackId)?.Name;
+
+            if (request.Back && request.CurrentTrackOrder.Count > 0)
+            {
+                // Before the first track: the last one of this lap when the playlist repeats,
+                // else the first again. Going back never ends the playlist.
+                var previousIndex = request.CurrentTrackIndex > 0
+                    ? Math.Min(request.CurrentTrackIndex, request.CurrentTrackOrder.Count) - 1
+                    : request.Repeat ? request.CurrentTrackOrder.Count - 1 : 0;
+
+                return new AdvancePlaylistTrackResult
+                {
+                    Response = CommandResponse.Ok,
+                    Ended = false,
+                    NextTrackOrder = request.CurrentTrackOrder,
+                    NextTrackIndex = previousIndex,
+                    NextTrackId = request.CurrentTrackOrder[previousIndex],
+                    NextTrackName = NameOf(request.CurrentTrackOrder[previousIndex]),
+                };
+            }
 
             var nextIndex = request.CurrentTrackIndex + 1;
 
@@ -55,10 +76,11 @@ namespace NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack
                     NextTrackOrder = request.CurrentTrackOrder,
                     NextTrackIndex = nextIndex,
                     NextTrackId = request.CurrentTrackOrder[nextIndex],
+                    NextTrackName = NameOf(request.CurrentTrackOrder[nextIndex]),
                 };
             }
 
-            var canonicalIds = playlist.TrackIds;
+            var canonicalIds = playlist.Tracks.Select(t => t.Id).ToList();
 
             if (!request.Repeat || canonicalIds.Count == 0)
             {
@@ -78,6 +100,7 @@ namespace NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack
                 NextTrackOrder = newOrder,
                 NextTrackIndex = 0,
                 NextTrackId = newOrder[0],
+                NextTrackName = NameOf(newOrder[0]),
             };
         }
     }

@@ -17,5 +17,8 @@ namespace NordvikManager.Controllers.Requests
 
         /// <summary>0..1; unchanged when not given. Applied live while it plays.</summary>
         public double? Volume { get; set; }
+
+        /// <summary>Unchanged when not given. Applied live while it plays.</summary>
+        public bool? HideTrackNames { get; set; }
     }
 }
