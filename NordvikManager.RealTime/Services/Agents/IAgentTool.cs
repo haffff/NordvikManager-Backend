@@ -25,6 +25,8 @@ namespace NordvikManager.Services.Agents
         bool ReadOnly { get; }
         /// <summary>Deletes or wipes something: MCP clients ask the user before running it.</summary>
         bool Destructive => false;
+        /// <summary>Builds or changes the game itself (not just playing in it): needs the game's "allow AI game changes" switch.</summary>
+        bool ChangesGame => false;
 
         Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args);
     }

@@ -55,6 +55,7 @@ namespace NordvikManager.Application.Commands.BattleMap
                 SaveLayoutOnExit = PropIsTrue(fullGame, "saveLayoutOnExit"),
                 EnableLlms = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.LlmsProperty),
                 EnableAiPlayers = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.AiPlayersProperty),
+                AllowAiGameChanges = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesProperty),
                 Master = mapper.Map<PlayerDTO>(fullGame.Players.First(x => x.Id == fullGame.MasterId)),
                 Players = fullGame.Players.Select(x => mapper.Map<PlayerDTO>(x)).ToList(),
                 DefaultLayout = mapper.Map<LayoutDTO>(fullGame.Layouts.FirstOrDefault(x => x.Default)),

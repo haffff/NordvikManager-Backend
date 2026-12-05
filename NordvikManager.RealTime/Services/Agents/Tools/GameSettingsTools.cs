@@ -36,6 +36,7 @@ namespace NordvikManager.Services.Agents.Tools
         };
 
         public string Name => "update_game_settings";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only (Edit on the game). Changes the game's settings: its name, description, picture and color, distances " +
             "(grid squares, unit), character sheets and layout rules. Only what you give changes. The password and " +

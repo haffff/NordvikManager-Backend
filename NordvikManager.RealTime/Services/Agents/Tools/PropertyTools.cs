@@ -64,8 +64,6 @@ namespace NordvikManager.Services.Agents.Tools
             var value = AgentArgs.String(args, "value", required: true) ?? string.Empty;
             if (value.Length > MaxValueLength)
                 throw new AgentToolException($"The value is too long: at most {MaxValueLength} characters.");
-            if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
-                throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
 
             var updated = await AgentProperties.SetAsync(context, parentId, name, value);
             return AgentToolResult.Ok(updated ? $"{name} set to {AgentJson.Clip(value, 100)}." : $"{name} added: {AgentJson.Clip(value, 100)}.");
@@ -91,11 +89,19 @@ namespace NordvikManager.Services.Agents.Tools
                 PropertyName = name,
             })).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
 
+        /// <summary>The game's AI switches are a GM's to change, by hand, never an AI's.</summary>
+        public static void RefuseSwitch(AgentToolContext context, Guid parentId, string name)
+        {
+            if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
+                throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
+        }
+
         /// <summary>Sets a property as the actor, adding it when missing; true when it existed. Protected ones are refused.</summary>
         public static async Task<bool> SetAsync(AgentToolContext context, Guid parentId, string name, string value)
         {
             if (value.Length > SetPropertyTool.MaxValueLength)
                 throw new AgentToolException($"The value of \"{name}\" is too long: at most {SetPropertyTool.MaxValueLength} characters.");
+            RefuseSwitch(context, parentId, name);
             var existing = await FindAsync(context, parentId, name);
             if (existing?.IsProtected == true)
                 throw new AgentToolException($"\"{name}\" is protected: only the game's actions set it.");
