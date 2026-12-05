@@ -1,3 +1,4 @@
+using NordvikManager.Application.Commands.Agent;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
 using NordvikManager.Application.Extension;
@@ -29,6 +30,8 @@ namespace NordvikManager.Application.Commands.Player.AddAgentPlayer
             var callerId = request.Player?.Id ?? Guid.Empty;
             if (!game.IsRunBy(callerId))
                 throw new PermissionException(Permission.Edit);
+            if (!(await AiSwitches.ReadAsync(dbContext, game.Id, cancellationToken)).AiPlayers)
+                throw WrongArgumentsException.Because(AiSwitches.AiPlayersOff);
 
             var name = request.Name?.Trim() ?? string.Empty;
             if (name.Length == 0)

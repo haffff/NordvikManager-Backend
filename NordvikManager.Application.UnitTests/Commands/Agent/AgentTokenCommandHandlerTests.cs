@@ -32,6 +32,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
             Db.Players.Add(alicePlayer);
             game.Players.Add(alicePlayer);
             Db.SaveChanges();
+            SwitchAi(game.Id, llms: true, aiPlayers: true);
             PermissionsMock.Setup(p => p.CheckIfHasPermissions(aliceId, It.IsAny<IEntity>(), It.IsAny<Permission>())).Returns(false);
         }
 
@@ -92,6 +93,43 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
             await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice, PlayerId));
             // The GM drives every agent player.
             Assert.Equal(narrator.Id, (await Resolve((await Create(gm, narrator.Id)).Token))!.Player.Id);
+        }
+
+        [Fact]
+        public async Task Tokens_FollowTheGamesAiSwitch_AndWorkAgainOnceItIsOn()
+        {
+            var token = (await Create(alice)).Token;
+
+            SwitchAi(game.Id, llms: false, aiPlayers: true);
+            Assert.Null(await Resolve(token));
+            var refused = await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice));
+            Assert.Contains("AI is switched off", refused.Message);
+
+            SwitchAi(game.Id, llms: true, aiPlayers: true);
+            Assert.Equal(aliceId, (await Resolve(token))!.Player.Id);
+        }
+
+        [Fact]
+        public async Task AgentPlayerTokens_StopWhenAiPlayersAreOff_TheUsersOwnDoNot()
+        {
+            var familiar = await AddAgent("Familiar", owner: aliceId);
+            var asFamiliar = (await Create(alice, familiar.Id)).Token;
+            var asAlice = (await Create(alice)).Token;
+
+            SwitchAi(game.Id, llms: true, aiPlayers: false);
+
+            Assert.Null(await Resolve(asFamiliar));
+            Assert.NotNull(await Resolve(asAlice));
+            await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice, familiar.Id));
+        }
+
+        [Fact]
+        public async Task AGame_WithoutTheSwitches_HasAiOff()
+        {
+            Db.Properties.RemoveRange(Db.Properties.Where(p => p.ParentID == game.Id));
+            Db.SaveChanges();
+
+            await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice));
         }
 
         [Fact]

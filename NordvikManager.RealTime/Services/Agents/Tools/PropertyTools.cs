@@ -64,6 +64,8 @@ namespace NordvikManager.Services.Agents.Tools
             var value = AgentArgs.String(args, "value", required: true) ?? string.Empty;
             if (value.Length > MaxValueLength)
                 throw new AgentToolException($"The value is too long: at most {MaxValueLength} characters.");
+            if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
+                throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
 
             var updated = await AgentProperties.SetAsync(context, parentId, name, value);
             return AgentToolResult.Ok(updated ? $"{name} set to {AgentJson.Clip(value, 100)}." : $"{name} added: {AgentJson.Clip(value, 100)}.");

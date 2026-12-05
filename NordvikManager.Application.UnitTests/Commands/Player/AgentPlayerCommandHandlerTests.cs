@@ -28,6 +28,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Player
             Db.Players.Add(alice);
             game.Players.Add(alice);
             Db.SaveChanges();
+            SwitchAi(game.Id, llms: true, aiPlayers: true);
             // Alice doesn't run the game: no Edit on it.
             PermissionsMock.Setup(p => p.CheckIfHasPermissions(aliceId, It.IsAny<IEntity>(), It.IsAny<Permission>())).Returns(false);
         }
@@ -93,6 +94,17 @@ namespace NordvikManager.Application.UnitTests.Commands.Player
             Assert.Equal(new[] { "Alice", "Familiar" }, (await Drivable(aliceId)).Select(p => p.Name).OrderBy(n => n));
             Assert.Empty(await Drivable(narrator.Id!.Value));
             Assert.Empty(await Drivable(familiar.Id!.Value));
+        }
+
+        [Fact]
+        public async Task AiPlayersOff_NoneCanBeAdded_NorPickedToDrive()
+        {
+            await Add(Gm(), "Narrator");
+            SwitchAi(game.Id, llms: true, aiPlayers: false);
+
+            var refused = await Assert.ThrowsAsync<WrongArgumentsException>(() => Add(Gm(), "Familiar"));
+            Assert.Contains("AI players are switched off", refused.Message);
+            Assert.Equal(new[] { "Tester" }, (await Drivable(PlayerId)).Select(p => p.Name));
         }
 
         [Fact]

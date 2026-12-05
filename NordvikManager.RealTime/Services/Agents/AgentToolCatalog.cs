@@ -53,7 +53,12 @@ namespace NordvikManager.Services.Agents
 
             _lobbies.Games.TryGetValue(call.GameId, out var lobby);
             using var scope = _scopeFactory.CreateScope();
-            var context = new AgentToolContext(call, scope.ServiceProvider.GetRequiredService<IMediator>(), lobby);
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            // The game's AI switches, on every call: switched off, nothing runs (MCP and /ai alike).
+            var switches = await mediator.Send(new NordvikManager.Application.Commands.Agent.GetAiSwitchesCommand { GameId = call.GameId }, cancellationToken);
+            if (switches.RefusalFor(call.Actor.IsAgent) is { } off)
+                return AgentToolResult.Error(off);
+            var context = new AgentToolContext(call, mediator, lobby);
 
             AgentToolResult result;
             try
