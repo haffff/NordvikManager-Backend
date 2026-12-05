@@ -246,12 +246,15 @@ namespace NordvikManager
             // MySQL has no migrations of its own yet (see DndOneContext's constructor comment)
             // and already got its schema via EnsureCreated() in that constructor — calling
             // Migrate() here too would try to apply the SQLite-flavored migrations against it.
+            // Instead it gets what later versions added (tables, columns, indexes; see MySqlSchemaUpgrade).
             using (var scope = app.ApplicationServices.CreateScope())
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<DndOneContext>();
                 var isMySql = dbContext.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true;
                 if (!isMySql)
                     dbContext.Database.Migrate();
+                else if (NordvikManager.Infrastructure.MySql.MySqlSchemaUpgrade.AddMissing(dbContext) is > 0 and var added)
+                    Console.WriteLine($"MySQL: added {added} missing tables, columns or indexes.");
             }
         }
     }

@@ -13,7 +13,7 @@ namespace NordvikManager.Application.Commands.ServerSettings
         public string? Model { get; set; }
         public string? ApiKey { get; set; }
         public bool ClearApiKey { get; set; }
-        public int MaxToolRounds { get; set; } = 6;
+        public int MaxToolRounds { get; set; } = 10;
         public int TimeoutSeconds { get; set; } = 60;
     }
 }

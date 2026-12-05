@@ -35,8 +35,8 @@ namespace NordvikManager.Infrastructure.Services.Settings
         /// <summary>Sent as "Authorization: Bearer"; none for a local server that needs none (Ollama).</summary>
         public string? ApiKey { get; set; }
 
-        /// <summary>Tool calls the model may make for one question.</summary>
-        public int MaxToolRounds { get; set; } = 6;
+        /// <summary>Tool calls one question may make, however the model groups them (the name predates that).</summary>
+        public int MaxToolRounds { get; set; } = 10;
 
         /// <summary>How long one request to the provider may take.</summary>
         public int TimeoutSeconds { get; set; } = 60;

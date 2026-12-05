@@ -373,6 +373,23 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         public async Task HandlePostCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
         {
+            try
+            {
+                await SendProcessedCommand(player, webSocketCommand);
+            }
+            finally
+            {
+                // Work waiting for this command to reach the players (an /ai answer after its question); once.
+                if (webSocketCommand?.AfterSent is { } afterSent)
+                {
+                    webSocketCommand.AfterSent = null;
+                    afterSent();
+                }
+            }
+        }
+
+        private async Task SendProcessedCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
+        {
             // Renamed from `mediator` to `cmdMediator` to avoid shadowing the instance field
             using var cmdScope = serviceScopeFactory.CreateScope();
             var cmdMediator = cmdScope.ServiceProvider.GetRequiredService<IMediator>();

@@ -101,6 +101,47 @@ namespace NordvikManager.Tests.Agents
             Assert.Contains("didn't answer within", e.Message);
         }
 
+        [Theory]
+        [InlineData("""{"choices":[]}""")]
+        [InlineData("""[1,2]""")]
+        [InlineData("""{"choices":[{"message":"text"}]}""")]
+        [InlineData("""{"choices":"none"}""")]
+        [InlineData("not json")]
+        public async Task Complete_SaysSo_WhenTheAnswerHasNoMessage(string body)
+        {
+            var e = await Assert.ThrowsAsync<ChatModelException>(() => Client(HttpStatusCode.OK, body).CompleteAsync(Endpoint(), Question, null));
+
+            Assert.Contains("no message", e.Message);
+        }
+
+        [Theory]
+        [InlineData("""{"error":42}""")]
+        [InlineData("""{"error":["a"]}""")]
+        [InlineData("""{"error":{"message":7}}""")]
+        [InlineData("""[3]""")]
+        public async Task Complete_StillRefusesCleanly_WhenTheErrorIsOddlyShaped(string body)
+        {
+            var e = await Assert.ThrowsAsync<ChatModelException>(() => Client(HttpStatusCode.BadRequest, body).CompleteAsync(Endpoint(), Question, null));
+
+            Assert.Contains("(400)", e.Message);
+        }
+
+        [Fact]
+        public async Task Complete_GivesCallsWithoutIdsAnId_InTheMessageSentBackToo()
+        {
+            var reply = await Client(HttpStatusCode.OK, """
+                {"choices":[{"message":{"role":"assistant","tool_calls":[
+                  {"type":"function","function":{"name":"roll","arguments":{"dice":"1d6"}}},
+                  {"id":5,"type":"function","function":{"name":"read_chat"}},
+                  {"id":"x","type":"function","function":{"arguments":"{}"}}]}}]}
+                """).CompleteAsync(Endpoint(), Question, null);
+
+            Assert.Equal(new[] { new ChatToolCall("call_0", "roll", "{\"dice\":\"1d6\"}"), new ChatToolCall("call_1", "read_chat", "{}") }, reply.ToolCalls);
+            var echoed = reply.Message["tool_calls"]!.AsArray();
+            Assert.Equal(new[] { "call_0", "call_1" }, echoed.Select(c => c!["id"]!.ToString()));
+            Assert.Equal("assistant", reply.Message["role"]!.ToString());
+        }
+
         [Fact]
         public async Task Complete_RefusesAnAddressThatIsntWeb()
         {

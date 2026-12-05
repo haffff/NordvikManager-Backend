@@ -106,34 +106,63 @@ namespace NordvikManager.Infrastructure.Services.Assistant
                 if (!response.IsSuccessStatusCode)
                     throw new ChatModelException($"The AI provider refused ({(int)response.StatusCode}): {Clip(ErrorOf(json) ?? text)}");
 
-                var message = json?["choices"]?[0]?["message"] as JsonObject
-                    ?? throw new ChatModelException("The AI provider's answer had no message in it.");
-
-                var calls = new List<ChatToolCall>();
-                if (message["tool_calls"] is JsonArray toolCalls)
-                    foreach (var call in toolCalls.OfType<JsonObject>())
-                    {
-                        var function = call["function"] as JsonObject;
-                        var name = function?["name"]?.GetValue<string>();
-                        if (string.IsNullOrEmpty(name))
-                            continue;
-                        var args = function!["arguments"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : function["arguments"]?.ToJsonString();
-                        calls.Add(new ChatToolCall(call["id"]?.GetValue<string>() ?? $"call_{calls.Count}", name, string.IsNullOrWhiteSpace(args) ? "{}" : args));
-                    }
-
-                var content = message["content"] is JsonValue c && c.TryGetValue<string>(out var str) ? str : null;
-                return new ChatModelReply { Content = content, ToolCalls = calls, Message = (JsonObject)message.DeepClone() };
+                return ReplyOf(json) ?? throw new ChatModelException("The AI provider's answer had no message in it.");
             }
         }
+
+        // Reads choices[0].message, whatever shape the body has (null when it has none). The
+        // message sent back in the history is rebuilt from the calls read here, so each tool
+        // result answers a call the provider sees, with the same id (made up when it sent none).
+        private static ChatModelReply? ReplyOf(JsonNode? json)
+        {
+            if (json is not JsonObject root
+                || root["choices"] is not JsonArray choices || choices.Count == 0
+                || choices[0] is not JsonObject choice
+                || choice["message"] is not JsonObject message)
+                return null;
+
+            var calls = new List<ChatToolCall>();
+            if (message["tool_calls"] is JsonArray toolCalls)
+                foreach (var call in toolCalls.OfType<JsonObject>())
+                {
+                    if (call["function"] is not JsonObject function || StringOf(function["name"]) is not { Length: > 0 } name)
+                        continue;
+                    var args = function["arguments"] switch
+                    {
+                        JsonValue v when v.TryGetValue<string>(out var s) => s,
+                        JsonNode other => other.ToJsonString(),
+                        null => null,
+                    };
+                    var id = StringOf(call["id"]) is { Length: > 0 } given ? given : $"call_{calls.Count}";
+                    calls.Add(new ChatToolCall(id, name, string.IsNullOrWhiteSpace(args) ? "{}" : args));
+                }
+
+            var content = StringOf(message["content"]);
+            var history = new JsonObject { ["role"] = "assistant", ["content"] = content };
+            if (calls.Count > 0)
+                history["tool_calls"] = new JsonArray(calls.Select(c => (JsonNode)new JsonObject
+                {
+                    ["id"] = c.Id,
+                    ["type"] = "function",
+                    ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Arguments },
+                }).ToArray());
+            return new ChatModelReply { Content = content, ToolCalls = calls, Message = history };
+        }
+
+        private static string? StringOf(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
         // { "error": { "message": "..." } } (OpenAI and most), { "error": "..." } (Ollama), [ { "error": ... } ] (Gemini).
         private static string? ErrorOf(JsonNode? json)
         {
             var root = json is JsonArray array && array.Count > 0 ? array[0] : json;
-            var error = root?["error"];
-            if (error is JsonValue value && value.TryGetValue<string>(out var text))
-                return text;
-            return error?["message"]?.GetValue<string>();
+            if (root is not JsonObject obj)
+                return null;
+            return obj["error"] switch
+            {
+                JsonValue value => StringOf(value),
+                JsonObject error => StringOf(error["message"]),
+                _ => null,
+            };
         }
 
         private static string Clip(string text) => text.Length <= MaxErrorLength ? text : text[..MaxErrorLength] + "…";

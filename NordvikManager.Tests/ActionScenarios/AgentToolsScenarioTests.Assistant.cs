@@ -224,6 +224,96 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Single(StoredMessages(), m => m.ViaAgent && m.Content == "Done looking.");
         }
 
+        [Fact]
+        public async Task Ai_CountsToolCalls_NotTurns()
+        {
+            ProviderSet(rounds: 2);
+            GameSettings();
+            model.Script(
+                ScriptedModel.Calls(("a", "get_game_overview", "{}"), ("b", "read_chat", "{}"), ("c", "roll", "{\"dice\":\"1d20\"}")),
+                ScriptedModel.Says("Two looks were enough."));
+
+            await Ask(player, "/ai do many things at once");
+
+            // Two calls ran; the third was answered "not run", and the next turn had no tools.
+            Assert.Equal(2, model.Requests.Count);
+            Assert.Null(model.Requests[1].Tools);
+            var results = model.Requests[1].Messages.Where(m => m["role"]!.ToString() == "tool").ToList();
+            Assert.Equal(new[] { "a", "b", "c" }, results.Select(m => m["tool_call_id"]!.ToString()));
+            Assert.StartsWith("Error: Not run", results[2]["content"]!.ToString());
+            Assert.DoesNotContain(StoredMessages(), m => m.IsTemplate); // no roll was made
+        }
+
+        [Fact]
+        public async Task Ai_RefusesWhenItsAiPlayerIsGone_InsteadOfActingAsTheAsker()
+        {
+            ProviderSet();
+            GameSettings(actAs: Guid.NewGuid());
+
+            var refused = await Ask(gm, "/ai do something");
+
+            Assert.True(refused.OnlyToSender);
+            Assert.Contains("is gone", refused.Data.ToString());
+            Assert.Empty(model.Requests);
+        }
+
+        [Fact]
+        public async Task Ai_RemovingItsAiPlayer_ClearsTheChoice()
+        {
+            var narrator = await AddAgent(gm, "Narrator");
+            GameSettings(actAs: narrator.Id);
+
+            using (var scope = services.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<MediatR.IMediator>()
+                    .Send(new NordvikManager.Application.Commands.Player.KickPlayer.KickPlayerCommand { PlayerId = narrator.Id!.Value });
+
+            using var check = services.CreateScope();
+            var db = (DndOneContext)check.ServiceProvider.GetRequiredService<IDbContext>();
+            Assert.Null(db.Set<AssistantSettingsModel>().Single(s => s.GameId == gameId).ActAsPlayerId);
+        }
+
+        [Fact]
+        public async Task AiBang_InCapitals_AnswersForEveryoneToo()
+        {
+            ProviderSet();
+            GameSettings();
+            model.Script(ScriptedModel.Says("Loud and clear."));
+
+            await Ask(player, "/AI! can everyone hear this?");
+
+            var answer = Assert.Single(StoredMessages(), m => m.ViaAgent);
+            Assert.DoesNotContain(gm.Id!.Value, ReadersOf(answer.Id));
+        }
+
+        [Fact]
+        public async Task Ai_QuestionsWithoutAnAnswer_DontUseUpTheDailyLimit()
+        {
+            ProviderSet();
+            GameSettings(limit: 1);
+            model.Script(_ => throw new ChatModelException("The AI provider can't be reached (down)."), ScriptedModel.Says("Back up."));
+
+            await Ask(player, "/ai first");
+            var second = await Ask(player, "/ai second");
+
+            Assert.False(second.OnlyToSender);
+            Assert.Single(StoredMessages(), m => m.ViaAgent && m.Content == "Back up.");
+        }
+
+        [Fact]
+        public async Task Ai_TheQuestionReachesPlayers_BeforeAnyAnswer()
+        {
+            ProviderSet();
+            GameSettings();
+            model.Script(_ => throw new ChatModelException("The AI provider's address isn't a web address."));
+
+            await Ask(player, "/ai quick one");
+
+            var toAsker = Sent(player).Select(c => c.Data?.ToString()).ToList();
+            var question = toAsker.FindIndex(d => d == "/ai quick one");
+            var error = toAsker.FindIndex(d => d?.Contains("couldn't answer") == true);
+            Assert.True(question >= 0 && error > question, string.Join(" | ", toAsker));
+        }
+
         private sealed class MemorySettingsStore : IServerSettingsStore
         {
             private ServerSettings settings = new();

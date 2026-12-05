@@ -16,6 +16,9 @@ namespace NordvikManager.Application.Extension
                 return;
             foreach (var agent in dbContext.Players.Where(p => p.IsAgent && ids.Contains(p.AgentOwnerPlayerId)).ToList())
                 agent.AgentOwnerPlayerId = null;
+            // A removed AI player the in-game assistant spoke as: it speaks as whoever asks again.
+            foreach (var settings in dbContext.AssistantSettings.Where(s => ids.Contains(s.ActAsPlayerId)).ToList())
+                settings.ActAsPlayerId = null;
         }
 
         /// <summary>

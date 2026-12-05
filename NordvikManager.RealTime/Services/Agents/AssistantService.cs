@@ -16,6 +16,7 @@ using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Entities;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Infrastructure.Services.Assistant;
+using NordvikManager.Services.Implementations;
 using NordvikManager.WebRTC;
 using NordvikManager.WebSockets;
 using NordvikManager.WebSockets.Core;
@@ -26,10 +27,47 @@ namespace NordvikManager.Services.Agents
     public interface IAssistantService
     {
         /// <summary>
-        /// Starts answering <paramref name="question"/> for <paramref name="asker"/> in the background.
-        /// Null when it started; otherwise why it can't (for the asker).
+        /// Checks that <paramref name="asker"/> may ask now and takes the question: its
+        /// <see cref="AssistantQuestion.Refusal"/> says why not, otherwise the caller
+        /// <see cref="AssistantQuestion.Start"/>s it once the question is in the chat, or
+        /// <see cref="AssistantQuestion.Cancel"/>s it when the question couldn't be posted.
         /// </summary>
-        Task<string?> StartAsync(Guid gameId, PlayerDTO asker, string question, bool answerPublicly);
+        Task<AssistantQuestion> PrepareAsync(Guid gameId, PlayerDTO asker, string question, bool answerPublicly);
+    }
+
+    /// <summary>An /ai question: refused, or waiting to be started (or cancelled), once.</summary>
+    public sealed class AssistantQuestion
+    {
+        private readonly Action? start;
+        private readonly Action? cancel;
+        private int done;
+
+        private AssistantQuestion(string? refusal, Action? start, Action? cancel)
+        {
+            Refusal = refusal;
+            this.start = start;
+            this.cancel = cancel;
+        }
+
+        public static AssistantQuestion Refused(string reason) => new(reason, null, null);
+        internal static AssistantQuestion Taken(Action start, Action cancel) => new(null, start, cancel);
+
+        /// <summary>Why the asker can't ask now; null when the question was taken.</summary>
+        public string? Refusal { get; }
+
+        /// <summary>Answers it in the background.</summary>
+        public void Start()
+        {
+            if (Interlocked.Exchange(ref done, 1) == 0)
+                start?.Invoke();
+        }
+
+        /// <summary>Gives the asker their turn (and their daily question) back.</summary>
+        public void Cancel()
+        {
+            if (Interlocked.Exchange(ref done, 1) == 0)
+                cancel?.Invoke();
+        }
     }
 
     /// <summary>
@@ -44,6 +82,8 @@ namespace NordvikManager.Services.Agents
         public const int MaxQuestionLength = 2000;
         public const int MaxAnswerLength = 4000;
         private const int MaxToolResultLength = 8000;
+        // A question still "running" after this (never started: its chat message got lost) no longer blocks the asker.
+        private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
 
         private readonly IServiceScopeFactory scopeFactory;
         private readonly ILobbyRegistry lobbies;
@@ -52,7 +92,7 @@ namespace NordvikManager.Services.Agents
         private readonly ILogger<AssistantService> logger;
         private readonly TimeProvider time;
         private readonly ConcurrentDictionary<(Guid Game, Guid Player), (DateOnly Day, int Count)> usage = new();
-        private readonly ConcurrentDictionary<(Guid Game, Guid Player), byte> running = new();
+        private readonly ConcurrentDictionary<(Guid Game, Guid Player), DateTimeOffset> running = new();
 
         public AssistantService(IServiceScopeFactory scopeFactory, ILobbyRegistry lobbies, IAgentToolCatalog catalog,
             IChatModelClient model, ILogger<AssistantService> logger, TimeProvider? time = null)
@@ -68,17 +108,71 @@ namespace NordvikManager.Services.Agents
         /// <summary>The last answer's task, for tests to wait on.</summary>
         public Task? LastRun { get; private set; }
 
-        public async Task<string?> StartAsync(Guid gameId, PlayerDTO asker, string question, bool answerPublicly)
+        public async Task<AssistantQuestion> PrepareAsync(Guid gameId, PlayerDTO asker, string question, bool answerPublicly)
         {
+            var refusal = await RefusalAsync(gameId, asker, question.Trim());
+            if (refusal.Reason != null)
+                return AssistantQuestion.Refused(refusal.Reason);
+            var (config, lobby, actor, gms, key, counted) = refusal.Taken!.Value;
             question = question.Trim();
+
+            void Release()
+            {
+                running.TryRemove(key, out _);
+                if (counted)
+                    Uncount(key);
+            }
+
+            return AssistantQuestion.Taken(
+                start: () =>
+                {
+                    lobby.EventLog.Log("Info", "AI", $"{asker.Name} asked the AI assistant", asker.Name, new { question = AgentJson.Clip(question, 500), actsAs = actor.Name });
+                    LastRun = Task.Run(async () =>
+                    {
+                        var answered = false;
+                        try
+                        {
+                            var answer = await AnswerAsync(config, gameId, asker, actor, question);
+                            answered = await DeliverAsync(gameId, asker, actor, gms, answer, answerPublicly);
+                        }
+                        catch (ChatModelException e)
+                        {
+                            Tell(gameId, asker, $"The AI assistant couldn't answer: {e.Message}");
+                            lobby.EventLog.Log("Warning", "AI", $"The AI assistant couldn't answer {asker.Name}: {e.Message}", asker.Name);
+                        }
+                        catch (Exception e)
+                        {
+                            logger.LogError(e, "The assistant failed in game {GameId}", gameId);
+                            Tell(gameId, asker, "The AI assistant couldn't answer: something went wrong on the server (the GM can see it in the event log).");
+                            lobby.EventLog.Log("Error", "AI", $"The AI assistant failed: {e.Message}", asker.Name);
+                        }
+                        finally
+                        {
+                            // A question that got no answer doesn't use up one of the day's.
+                            running.TryRemove(key, out _);
+                            if (counted && !answered)
+                                Uncount(key);
+                        }
+                    });
+                },
+                cancel: Release);
+        }
+
+        private readonly record struct Checked(string? Reason,
+            (AssistantRunConfig Config, GameLobby Lobby, PlayerDTO Actor, List<Guid> Gms, (Guid, Guid) Key, bool Counted)? Taken);
+
+        private async Task<Checked> RefusalAsync(Guid gameId, PlayerDTO asker, string question)
+        {
+            static Checked No(string reason) => new(reason, null);
+
             if (question.Length == 0)
-                return "Usage: /ai <question>, e.g. /ai who's next in the turn order? (/ai! answers for everyone)";
+                return No("Usage: /ai <question>, e.g. /ai who's next in the turn order? (/ai! answers for everyone)");
             if (question.Length > MaxQuestionLength)
-                return $"Ask in at most {MaxQuestionLength} characters.";
+                return No($"Ask in at most {MaxQuestionLength} characters.");
             if (asker.Id is not Guid askerId || asker.IsAgent || asker.System == true)
-                return "Only players can ask the AI assistant.";
+                return No("Only players can ask the AI assistant.");
             if (!lobbies.Games.TryGetValue(gameId, out var lobby))
-                return "The game isn't running.";
+                return No("The game isn't running.");
 
             AssistantRunConfig? config;
             List<PlayerDTO> players;
@@ -89,52 +183,60 @@ namespace NordvikManager.Services.Agents
                 players = await mediator.Send(new GetGamePlayersCommand { GameId = gameId }) ?? new List<PlayerDTO>();
             }
             if (config == null)
-                return "The AI assistant isn't set up on this server: its owner sets an AI provider in Application Settings → AI assistant.";
+                return No("The AI assistant isn't set up on this server: its owner sets an AI provider in Application Settings → AI assistant.");
             if (!config.Enabled)
-                return "The AI assistant is off in this game; a GM can switch it on (Settings → AI assistant).";
+                return No("The AI assistant is off in this game; a GM can switch it on (Settings → AI assistant).");
 
             var isGm = await lobby.RunsGameAsync(asker);
             if (config.Access == AssistantAccess.Gms && !isGm)
-                return "Only the GMs may ask the AI assistant in this game.";
+                return No("Only the GMs may ask the AI assistant in this game.");
 
-            var key = (gameId, askerId);
-            if (!running.TryAdd(key, 0))
-                return "The AI assistant is still answering your last question.";
-
-            if (!isGm && config.DailyLimitPerPlayer > 0 && !TryCount(key, config.DailyLimitPerPlayer))
+            // The AI player the GM chose, never the asker in its place: it may have fewer rights.
+            var actor = asker;
+            if (config.ActAsPlayerId is Guid actAs)
             {
-                running.TryRemove(key, out _);
-                return $"You've asked the AI assistant {config.DailyLimitPerPlayer} times today, this game's daily limit.";
+                actor = players.FirstOrDefault(p => p.Id == actAs && p.IsAgent)!;
+                if (actor == null)
+                    return No("The AI player the assistant speaks as is gone; a GM can choose another (Settings → AI assistant).");
             }
 
-            var actor = config.ActAsPlayerId is Guid actAs ? players.FirstOrDefault(p => p.Id == actAs) ?? asker : asker;
-            var gms = players.Where(IsGm).Select(p => p.Id!.Value).ToList();
-            lobby.EventLog.Log("Info", "AI", $"{asker.Name} asked the AI assistant", asker.Name, new { question = AgentJson.Clip(question, 500), actsAs = actor.Name });
+            var key = (gameId, askerId);
+            if (!TryClaim(key))
+                return No("The AI assistant is still answering your last question.");
 
-            LastRun = Task.Run(async () =>
+            var counted = !isGm && config.DailyLimitPerPlayer > 0;
+            if (counted && !TryCount(key, config.DailyLimitPerPlayer))
             {
-                try
-                {
-                    var answer = await AnswerAsync(config, gameId, asker, actor, question);
-                    await DeliverAsync(gameId, asker, actor, gms, answer, answerPublicly);
-                }
-                catch (ChatModelException e)
-                {
-                    Tell(gameId, asker, $"The AI assistant couldn't answer: {e.Message}");
-                    lobby.EventLog.Log("Warning", "AI", $"The AI assistant couldn't answer {asker.Name}: {e.Message}", asker.Name);
-                }
-                catch (Exception e)
-                {
-                    logger.LogError(e, "The assistant failed in game {GameId}", gameId);
-                    Tell(gameId, asker, "The AI assistant couldn't answer: something went wrong on the server (the GM can see it in the event log).");
-                    lobby.EventLog.Log("Error", "AI", $"The AI assistant failed: {e.Message}", asker.Name);
-                }
-                finally
-                {
-                    running.TryRemove(key, out _);
-                }
-            });
-            return null;
+                running.TryRemove(key, out _);
+                return No($"You've asked the AI assistant {config.DailyLimitPerPlayer} times today, this game's daily limit.");
+            }
+
+            var gms = players.Where(IsGm).Select(p => p.Id!.Value).ToList();
+            return new Checked(null, (config, lobby, actor, gms, key, counted));
+        }
+
+        private bool TryClaim((Guid, Guid) key)
+        {
+            var now = time.GetUtcNow();
+            while (true)
+            {
+                if (running.TryAdd(key, now))
+                    return true;
+                if (!running.TryGetValue(key, out var since))
+                    continue;
+                if (now - since < StaleAfter)
+                    return false;
+                if (running.TryUpdate(key, now, since))
+                    return true;
+            }
+        }
+
+        private void Uncount((Guid, Guid) key)
+        {
+            var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+            while (usage.TryGetValue(key, out var current) && current.Day == today && current.Count > 0)
+                if (usage.TryUpdate(key, (today, current.Count - 1), current))
+                    return;
         }
 
         private bool TryCount((Guid, Guid) key, int limit)
@@ -174,10 +276,12 @@ namespace NordvikManager.Services.Agents
             }).ToArray());
             var call = new AgentCall { GameId = gameId, Actor = actor, Origin = AgentOrigin.Assistant, InitiatedBy = asker.Name };
 
-            for (var round = 0; ; round++)
+            // MaxToolRounds is the tool calls one question may make, however the model groups them.
+            var callsLeft = config.MaxToolRounds;
+            while (true)
             {
-                // Out of tool rounds: one last turn without tools, for an answer from what it has.
-                var lastTurn = round >= config.MaxToolRounds;
+                // Out of tool calls: one last turn without tools, for an answer from what it has.
+                var lastTurn = callsLeft <= 0;
                 var reply = await model.CompleteAsync(config.Endpoint, messages, lastTurn ? null : tools);
                 if (reply.ToolCalls.Count == 0 || lastTurn)
                     return string.IsNullOrWhiteSpace(reply.Content) ? "(The AI gave no answer.)" : reply.Content.Trim();
@@ -186,15 +290,18 @@ namespace NordvikManager.Services.Agents
                 foreach (var toolCall in reply.ToolCalls)
                 {
                     AgentToolResult result;
-                    try
-                    {
-                        using var args = JsonDocument.Parse(toolCall.Arguments);
-                        result = await catalog.RunAsync(toolCall.Name, call, args.RootElement.Clone());
-                    }
-                    catch (JsonException)
-                    {
-                        result = AgentToolResult.Error("The arguments weren't valid JSON.");
-                    }
+                    if (callsLeft-- <= 0)
+                        result = AgentToolResult.Error($"Not run: this question's {config.MaxToolRounds} tool calls are used up. Answer from what you have.");
+                    else
+                        try
+                        {
+                            using var args = JsonDocument.Parse(toolCall.Arguments);
+                            result = await catalog.RunAsync(toolCall.Name, call, args.RootElement.Clone());
+                        }
+                        catch (JsonException)
+                        {
+                            result = AgentToolResult.Error("The arguments weren't valid JSON.");
+                        }
                     messages.Add(new JsonObject
                     {
                         ["role"] = "tool",
@@ -214,10 +321,11 @@ namespace NordvikManager.Services.Agents
             "never claim to have done something a tool refused or that you didn't do. Answer briefly, in plain text for a chat message " +
             "(no markdown headings or tables), in the language of the question.";
 
-        private async Task DeliverAsync(Guid gameId, PlayerDTO asker, PlayerDTO actor, List<Guid> gms, string answer, bool answerPublicly)
+        // True when the answer is in the chat.
+        private async Task<bool> DeliverAsync(Guid gameId, PlayerDTO asker, PlayerDTO actor, List<Guid> gms, string answer, bool answerPublicly)
         {
             if (!lobbies.Games.TryGetValue(gameId, out var lobby))
-                return;
+                return false;
             var command = new WebSocketCommand
             {
                 Command = WebSocketCommandNames.CmdChatPush,
@@ -233,8 +341,10 @@ namespace NordvikManager.Services.Agents
             }
 
             var processed = await lobby.HandleCommand(actor, command);
-            if (processed.Command != WebSocketCommandNames.CmdChatPush)
-                Tell(gameId, asker, $"The AI assistant's answer couldn't be posted: {processed.Data}");
+            if (processed.Command == WebSocketCommandNames.CmdChatPush && !processed.OnlyToSender)
+                return true;
+            Tell(gameId, asker, $"The AI assistant's answer couldn't be posted: {processed.Data}");
+            return false;
         }
 
         /// <summary>A note to the asker alone, not kept in the chat.</summary>
