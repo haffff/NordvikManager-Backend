@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using NordvikManager.Api.Endpoints;
 using NordvikManager.Application.Commands.Player.BanUser;
 using NordvikManager.Application.Commands.Player.CheckUserBanned;
+using NordvikManager.Application.Commands.Player.GetBannedUsers;
 using NordvikManager.Application.Commands.Player.GetLocalPlayers;
 using NordvikManager.Application.Commands.Player.KickPlayer;
 using NordvikManager.Application.Commands.Player.RemoveUserPlayers;
@@ -163,6 +164,15 @@ namespace NordvikManager.Controllers
         {
             var context = HttpContext.ToApiContext();
             return HttpContext.Respond(context, await endpoints.GetPlayers(context, page, count));
+        }
+
+        [HttpGet]
+        [Authorize]
+        [Route("getbannedusers")]
+        public async Task<IActionResult> GetBannedUsers()
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.GetBannedUsers(context));
         }
 
         [HttpPost]

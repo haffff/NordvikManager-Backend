@@ -1,5 +1,5 @@
 using NordvikManager.Application.Mapping;
-using NordvikManager.Application.Guards;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Infrastructure.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +19,7 @@ namespace NordvikManager.Application.Commands.Player.UnbanUser
             var banned = await dbContext.BannedUsers
                 .FirstOrDefaultAsync(b => b.CentralServerUserId == request.CentralUserId, cancellationToken);
 
-            Guard.Argument(banned != null, nameof(request.CentralUserId));
+            if (banned == null) throw WrongArgumentsException.Because("This user is not banned");
 
             dbContext.BannedUsers.Remove(banned);
             dbContext.SaveChanges();
