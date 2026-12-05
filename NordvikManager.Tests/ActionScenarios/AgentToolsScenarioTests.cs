@@ -363,6 +363,66 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Contains("elementId", missing.Text);
         }
 
+        private List<ActionModel> StoredActions()
+        {
+            using var scope = services.CreateScope();
+            var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+            return db.Set<ActionModel>().ToList();
+        }
+
+        private static object RollAction(string stepType = "RollDice") => new
+        {
+            prefix = "my",
+            name = "check",
+            description = "A d20 check.",
+            hook = 0,
+            content = new object[] { new { Type = stepType, Data = new { DiceString = "1d20", PrintToChat = true } } },
+        };
+
+        [Fact]
+        public async Task CreateAction_ByTheGm_AddsItSwitchedOff_AndItRunsByName()
+        {
+            var result = await Run(gm, "create_action", RollAction());
+
+            Assert.False(result.IsError, result.Text);
+            Assert.Contains("\"call\":\"my/check\"", result.Text);
+            var stored = Assert.Single(StoredActions());
+            Assert.Equal("check", stored.Name);
+            Assert.False(stored.IsEnabled);
+            Assert.Contains("RollDice", stored.Content);
+
+            var run = await Run(gm, "run_action", new { name = "my/check" });
+            Assert.False(run.IsError, run.Text);
+        }
+
+        [Fact]
+        public async Task CreateAction_IsRefusedToAPlayer()
+        {
+            var result = await Run(player, "create_action", RollAction());
+
+            Assert.True(result.IsError);
+            Assert.Empty(StoredActions());
+        }
+
+        [Fact]
+        public async Task CreateAction_WithAnUnknownStep_NamesIt_AndAddsNothing()
+        {
+            var result = await Run(gm, "create_action", new
+            {
+                name = "nested",
+                content = new object[]
+                {
+                    new { Type = "RollDice", Data = new { DiceString = "1d6" } },
+                    new { Type = "If", Data = new { Then = new object[] { new { Type = "MakeCoffee", Data = new { } } } } },
+                },
+            });
+
+            Assert.True(result.IsError);
+            Assert.Contains("MakeCoffee", result.Text);
+            Assert.Contains("ACTIONS.md", result.Text);
+            Assert.Empty(StoredActions());
+        }
+
         [Fact]
         public void EveryTool_HasAnObjectSchema_AndAUniqueName()
         {
