@@ -1,5 +1,6 @@
 using NordvikManager.Application.Commands.Player.BanUser;
 using NordvikManager.Application.Commands.Player.CheckUserBanned;
+using NordvikManager.Application.Commands.Player.GetBannedUsers;
 using NordvikManager.Application.Commands.Player.GetLocalPlayers;
 using NordvikManager.Application.Commands.Player.KickPlayer;
 using NordvikManager.Application.Commands.Player.RemoveUserPlayers;
@@ -240,6 +241,15 @@ namespace NordvikManager.Api.Endpoints
 
             var result = await _mediator.Send(new GetLocalPlayersCommand { Page = page, Count = count });
             return ApiResult.Ok(result);
+        }
+
+        [ApiRoute("GET", "api/User/getbannedusers")]
+        public async Task<ApiResult> GetBannedUsers(ApiContext context)
+        {
+            var user = context.User;
+            if (user?.IsLocalAdmin != true) return ApiResult.Unauthorized();
+
+            return ApiResult.Ok(await _mediator.Send(new GetBannedUsersCommand()));
         }
 
         [ApiRoute("POST", "api/User/kickplayer")]

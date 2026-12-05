@@ -1,5 +1,6 @@
 using NordvikManager.Application.Commands.Player.GetLocalPlayers;
 using NordvikManager.Application.Commands.Player.BanUser;
+using NordvikManager.Application.Commands.Player.GetBannedUsers;
 using NordvikManager.Application.Commands.Player.KickPlayer;
 using NordvikManager.Application.Commands.Player.RemoveUserPlayers;
 using NordvikManager.Application.Commands.Player.UnbanUser;
@@ -159,6 +160,7 @@ namespace NordvikManager.Tests.Controllers
         private static readonly Dictionary<string, Func<UserController, Task<IActionResult>>> AdminActions = new()
         {
             ["Users"] = c => c.Users(1, 10),
+            ["GetBannedUsers"] = c => c.GetBannedUsers(),
             ["KickPlayer"] = c => c.KickPlayer(new KickPlayerRequest { PlayerId = Guid.NewGuid() }),
             ["RemoveUser"] = c => c.RemoveUser(new CentralUserRequest { CentralUserId = "central-id" }),
             ["UnbanUser"] = c => c.UnbanUser(new CentralUserRequest { CentralUserId = "central-id" }),
@@ -187,6 +189,18 @@ namespace NordvikManager.Tests.Controllers
 
             Assert.IsType<OkObjectResult>(await controller.Users(1, 10));
             Assert.IsType<BadRequestResult>(await controller.Users(0));
+        }
+
+        [Fact]
+        public async Task GetBannedUsers_ReturnsTheList_ToAnAdmin()
+        {
+            var mediator = new Mock<IMediator>();
+            var banned = new List<BannedUserDTO> { new BannedUserDTO { CentralServerUserId = "central-id" } };
+            mediator.Setup(x => x.Send(It.IsAny<GetBannedUsersCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(banned);
+            var controller = CreateController(mediatorMock: mediator, contextUser: AdminUser());
+
+            var result = Assert.IsType<OkObjectResult>(await controller.GetBannedUsers());
+            Assert.Same(banned, result.Value);
         }
 
         public static TheoryData<string> AdminCommandNames() => new() { "KickPlayer", "RemoveUser", "UnbanUser" };
