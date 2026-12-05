@@ -51,6 +51,9 @@ namespace NordvikManager.Application.Mapping
         [MapperIgnoreTarget(nameof(PlayerModel.User))]
         [MapperIgnoreTarget(nameof(PlayerModel.Resources))]
         [MapperIgnoreTarget(nameof(PlayerModel.Game))]
+        // Only AddAgentPlayerCommand makes agent players; a DTO never turns one into another.
+        [MapperIgnoreTarget(nameof(PlayerModel.IsAgent))]
+        [MapperIgnoreTarget(nameof(PlayerModel.AgentOwnerPlayerId))]
         private partial PlayerModel ToModel(PlayerDTO source);
 
         [MapperIgnoreTarget(nameof(PlayerDTO.IsOwner))]

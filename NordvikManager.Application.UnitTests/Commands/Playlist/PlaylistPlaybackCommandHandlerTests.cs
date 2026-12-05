@@ -101,5 +101,23 @@ namespace NordvikManager.Application.UnitTests.Commands.Playlist
             Assert.NotNull(result.NextTrackName);
             Assert.Equal(trackIds, result.NextTrackOrder);
         }
+
+        // The order emptied while it played: going back changes nothing, and never ends it.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Back_WithNoOrder_LeavesThePlaybackAsItIs(bool repeat)
+        {
+            var (gameId, playlistId, _) = SeedPlaylist(0);
+
+            var result = await Advance().Handle(new AdvancePlaylistTrackCommand
+            {
+                GameId = gameId, PlaylistId = playlistId, Player = Player(),
+                CurrentTrackOrder = new List<Guid>(), CurrentTrackIndex = 0, Repeat = repeat, Back = true,
+            }, CancellationToken.None);
+
+            Assert.False(result.Ended);
+            Assert.True(result.Unchanged);
+        }
     }
 }

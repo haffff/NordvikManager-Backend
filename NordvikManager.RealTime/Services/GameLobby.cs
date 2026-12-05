@@ -122,6 +122,34 @@ namespace NordvikManager.Services.Implementations
                     await connected.Value.SendMessageToPlayer(message);
         }
 
+        /// <summary>
+        /// A command to every connected player, its data made for each: <paramref name="dataFor"/>
+        /// gets whether the recipient runs the game (the owner and co-GMs), for what only GMs see.
+        /// </summary>
+        public async Task SendToEachAsync(string command, Func<bool, object> dataFor)
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            foreach (var connected in ConnectedPlayers.ToList())
+            {
+                var runsGame = await CanEditGameAsync(connected.Key, mediator);
+                await connected.Value.SendMessageToPlayer(new WebSocketCommand
+                {
+                    Command = command,
+                    GameId = GameId,
+                    Result = WebSocketCommandNames.ResultOk,
+                    Data = JToken.FromObject(dataFor(runsGame)),
+                });
+            }
+        }
+
+        /// <summary>Whether the player runs the game: the owner, or a co-GM (Edit on the game).</summary>
+        public async Task<bool> RunsGameAsync(PlayerDTO player)
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            return await CanEditGameAsync(player, scope.ServiceProvider.GetRequiredService<IMediator>());
+        }
+
         private async Task<bool> CanEditGameAsync(PlayerDTO player, IMediator mediator) =>
             player.IsOwner == true || await mediator.Send(new CheckPermissionsCommand
             {
@@ -298,10 +326,16 @@ namespace NordvikManager.Services.Implementations
             await HandlePostCommand(player, webSocketCommand);
         }
 
-        public async Task HandleCommand(PlayerDTO player, WebSocketCommand message)
+        /// <summary>Runs a command as the player and broadcasts it; returns the processed command
+        /// (an error_* command with the reason when it was refused).</summary>
+        public async Task<WebSocketCommand> HandleCommand(PlayerDTO player, WebSocketCommand message)
         {
             WebSocketCommand webSocketCommand = await HandleWebSocketCommand(message, player);
-            await HandlePostCommand(player, webSocketCommand);
+            // An AI tool's answers meant for the sender alone (refusals, help, "no player named...")
+            // are the tool's result: they don't pop up in its player's open browser.
+            if (!(message.FromAgent && webSocketCommand.OnlyToSender))
+                await HandlePostCommand(player, webSocketCommand);
+            return webSocketCommand;
         }
 
         /// <summary>

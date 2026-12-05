@@ -25,7 +25,7 @@ namespace NordvikManager.Services.Implementations
                 existing.IsPaused = false;
                 existing.CurrentTrackStartedAtUtc = DateTime.UtcNow;
 
-                await BroadcastPlaylist(lobby, player, WebSocketCommandNames.PlaylistPlay, existing.ToMessage());
+                await lobby.SendToEachAsync(WebSocketCommandNames.PlaylistPlay, existing.ToMessage);
 
                 return CommandResponse.Ok;
             }
@@ -56,7 +56,7 @@ namespace NordvikManager.Services.Implementations
                 };
                 lobby.ActivePlaylistPlaybacks[playlistId] = state;
 
-                await BroadcastPlaylist(lobby, player, WebSocketCommandNames.PlaylistPlay, state.ToMessage());
+                await lobby.SendToEachAsync(WebSocketCommandNames.PlaylistPlay, state.ToMessage);
             }
 
             return result.Response;

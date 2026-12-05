@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NordvikManager.Services.Implementations;
+using NordvikManager.WebSockets.Core;
+using System.Text.Json;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NordvikManager.Application.Exceptions;
+using NordvikManager.WebRTC;
+
+namespace NordvikManager.Services.Agents
+{
+    public interface IAgentToolCatalog
+    {
+        IReadOnlyList<IAgentTool> Tools { get; }
+        /// <summary>Runs a tool for the call; never throws for the model's mistakes or refusals (an error result instead).</summary>
+        Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>
+    /// The tools an AI may use in a game, shared by the MCP endpoint and the in-game assistant.
+    /// Each call runs in its own scope; every call is written to the game's event log (GMs
+    /// see what AIs did, and for whom).
+    /// </summary>
+    public sealed class AgentToolCatalog : IAgentToolCatalog
+    {
+        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ILobbyRegistry _lobbies;
+        private readonly ILogger<AgentToolCatalog> _logger;
+        private readonly Dictionary<string, IAgentTool> _byName;
+
+        public AgentToolCatalog(IEnumerable<IAgentTool> tools, IServiceScopeFactory scopeFactory, ILobbyRegistry lobbies, ILogger<AgentToolCatalog> logger)
+        {
+            Tools = tools.OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
+            _byName = Tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
+            _scopeFactory = scopeFactory;
+            _lobbies = lobbies;
+            _logger = logger;
+        }
+
+        public IReadOnlyList<IAgentTool> Tools { get; }
+
+        public async Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default)
+        {
+            if (!_byName.TryGetValue(toolName ?? string.Empty, out var tool))
+                return AgentToolResult.Error($"There is no tool named \"{toolName}\".");
+            if (call.Actor?.Id == null || call.Actor.System == true)
+                return AgentToolResult.Error("No player to act as.");
+
+            _lobbies.Games.TryGetValue(call.GameId, out var lobby);
+            using var scope = _scopeFactory.CreateScope();
+            var context = new AgentToolContext(call, scope.ServiceProvider.GetRequiredService<IMediator>(), lobby);
+
+            AgentToolResult result;
+            try
+            {
+                result = await tool.RunAsync(context, args);
+            }
+            catch (AgentToolException e)
+            {
+                result = AgentToolResult.Error(e.Message);
+            }
+            catch (PermissionException)
+            {
+                result = AgentToolResult.Error($"{call.Actor.Name} isn't allowed to do this.");
+            }
+            catch (WrongArgumentsException e)
+            {
+                result = AgentToolResult.Error(e.Message);
+            }
+            catch (ResourceNotFoundException e)
+            {
+                result = AgentToolResult.Error(e.Message);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "AI tool {Tool} failed", toolName);
+                result = AgentToolResult.Error("Something went wrong on the server; the GM can see it in the event log.");
+                lobby?.EventLog.Log("Error", "AI", $"Tool {toolName} failed: {e.Message}", call.Actor.Name);
+            }
+
+            if (!tool.ReadOnly || result.IsError)
+            {
+                lobby?.EventLog.Log(result.IsError ? "Warning" : "Info", "AI",
+                    $"{call.Actor.Name}'s AI ({call.Origin}): {toolName}" + (result.IsError ? $": {result.Text}" : ""),
+                    call.Actor.Name,
+                    new { origin = call.Origin.ToString(), initiatedBy = call.InitiatedBy, tool = toolName, args = AgentJson.Clip(args.ValueKind == JsonValueKind.Undefined ? null : args.GetRawText(), 2000) });
+            }
+            return result;
+        }
+    }
+}

@@ -22,7 +22,8 @@ namespace NordvikManager.Application.Commands.Chat.AddMessage
                 GameId = request.GameID,
                 PlayerId = request.PlayerId,
                 RecipientId = request.RecipientId,
-                IsTemplate = request.IsTemplate
+                IsTemplate = request.IsTemplate,
+                ViaAgent = request.ViaAgent
             };
 
             await dbContext.AddAsync(model);

@@ -20,7 +20,8 @@ namespace NordvikManager.Application.Commands.BattleMap
             await base.Handle(request, cancellationToken);
             var game = (await dbContext.Games.Include(x => x.Players).FirstOrDefaultAsync(x => x.Id == request.GameID));
             var player = game?.Players?.FirstOrDefault(x =>
-                x.CentralServerUserId == request.User.Id);
+                // A user without an id matches nobody: the system and agent players have none.
+                x.CentralServerUserId != null && x.CentralServerUserId == request.User.Id);
             if (player == null)
             {
                 return new GetPlayerCommandResponse();

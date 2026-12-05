@@ -120,6 +120,14 @@ All DTO↔Model mappings are partial methods in `Application/Mapping/AppMapper.c
 
 AutoMapper (commercial from v15) was replaced by this; the golden files in `Mapping/Snapshots/` pin the behaviour it had. **MediatR is pinned to 11.0.0** (`[11.0.0]` in the csproj files): 13+ is commercial and would need a license per installation, so don't upgrade it.
 
+## AI agents (tools for MCP and the in-game assistant)
+
+AIs act in a game through `IAgentToolCatalog` (`NordvikManager.RealTime/Services/Agents/`): one set of tools (`IAgentTool`, found by reflection like the WebSocket handlers) shared by the MCP endpoint and the in-game assistant.
+- **An AI acts as a player, never as the System player** (it has every right and counts as owner): the user's own player, or an **agent player** (`PlayerModel.IsAgent`), an AI-driven player a GM adds with the `agent_player_add` lobby command (`AddAgentPlayerCommand`; removed with `player_kick`). An agent player has no Central account (no login resolves to it), starts with Read on the game, and gets more through the permission UI like any player. GMs may drive every agent player; `AgentOwnerPlayerId` names one more player who may (`GetDrivablePlayersCommand`). Deleting players releases the agents they drove (`AgentPlayersExtension.ReleaseAgentsOf`).
+- **Write tools go through the lobby** (`AgentToolContext.RunCommandAsync` → `GameLobby.HandleCommand`, which returns the processed command): the same permission checks, hooks and broadcast as the player's own client. A refusal (`error_*` command) becomes an error result the model reads. Read tools use the same queries as the REST endpoints, with the actor's player. Changes need a running game (a lobby); reads don't.
+- **Attribution:** chat sent by a tool (`WebSocketCommand.FromAgent`, server-only) or by an agent player is stored and broadcast with `viaAgent` (`MessageModel.ViaAgent`); ChatHandler overwrites whatever a client sends. Every changing call, and every refusal, goes to the game's event log (category "AI", with origin and who asked).
+- A new tool: a class implementing `IAgentTool` in `Services/Agents/Tools/`, snake_case name, an object `InputSchema` (`AgentArgs.Schema`), a description written for the model; arguments through `AgentArgs` (a wrong one throws `AgentToolException` with a message for the model); results small (`AgentJson`, `Clip`). Test it in `NordvikManager.Tests/ActionScenarios/AgentToolsScenarioTests.cs` (real lobby and handlers).
+
 ## Dependency Injection
 
 Register new services in `ApplicationLayerModule.Register()` or `InfrastructureLayerModule.Register()`. WebSocket handlers and action step classes are auto-discovered via reflection — any class implementing `IWebSocketHandler` is registered automatically.
