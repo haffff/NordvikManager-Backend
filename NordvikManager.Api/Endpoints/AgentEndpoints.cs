@@ -33,6 +33,10 @@ namespace NordvikManager.Api.Endpoints
             return ApiResult.Ok(await mediator.Send(new GetDrivablePlayersCommand { GameId = gameId, PlayerId = player.Player.Id.Value }));
         }
 
+        /// <summary>The address AI clients connect to (the MCP endpoint), and whether the GM set it for others to reach.</summary>
+        [ApiRoute("GET", "api/Agent/connection", NativeOnly = true, Reason = McpReason)]
+        public ApiResult Connection([ApiService] IMcpConnection mcp) => ApiResult.Ok(mcp.Describe());
+
         /// <summary>The caller's working AI connections (tokens) in the game; never the tokens themselves.</summary>
         [ApiRoute("GET", "api/Agent/tokens", NativeOnly = true, Reason = McpReason)]
         public async Task<ApiResult> Tokens(User? user, Guid gameId)

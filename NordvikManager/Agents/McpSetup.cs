@@ -42,6 +42,7 @@ namespace NordvikManager.Agents
                 policy.RequireAuthenticatedUser();
             }));
             services.AddSingleton(new McpOriginGuardMiddleWare(clientOrigins));
+            services.AddSingleton<NordvikManager.Api.IMcpConnection, McpConnection>();
 
             services.AddRateLimiter(options =>
             {
