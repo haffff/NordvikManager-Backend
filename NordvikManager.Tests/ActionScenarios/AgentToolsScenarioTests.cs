@@ -274,6 +274,49 @@ namespace NordvikManager.Tests.ActionScenarios
         }
 
         [Fact]
+        public async Task AgentPlayerAdd_ReachesEveryone_InCamelCase()
+        {
+            await AddAgent(gm, "Narrator");
+
+            WebSocketCommand toPlayer;
+            lock (sent)
+                toPlayer = sent.Single(x => x.To == player && x.Command.Command == WebSocketCommandNames.AgentPlayerAdd).Command;
+            Assert.Equal("Narrator", toPlayer.Data!["name"]!.ToString());
+            Assert.True(toPlayer.Data["isAgent"]!.Value<bool>());
+            Assert.Null(toPlayer.Data["Name"]);
+        }
+
+        // The model gets refusals and replies meant for the sender; the player's own open
+        // browser doesn't (they didn't do anything).
+        [Fact]
+        public async Task Refusals_AndRepliesToTheSender_StayWithTheAi()
+        {
+            var refused = await Run(player, "set_property", new { parentId = "game", name = "weather", value = "rain" });
+            var reply = await Run(player, "send_chat", new { text = "/w Nobody hello" });
+
+            Assert.True(refused.IsError);
+            Assert.Contains("No player named", reply.Text);
+            lock (sent)
+                Assert.DoesNotContain(sent, x => x.To == player);
+        }
+
+        [Fact]
+        public async Task Overview_CountsCoGmsAsGms()
+        {
+            using (var scope = services.CreateScope())
+            {
+                var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+                db.Set<PermissionModel>().Single(p => p.ModelID == gameId && p.PlayerID == player.Id).Permission = Permission.Read | Permission.Edit;
+                db.SaveChanges();
+            }
+
+            var overview = JObject.Parse((await Run(player, "get_game_overview")).Text);
+
+            Assert.True(overview["you"]!["isGm"]!.Value<bool>());
+            Assert.Contains(overview["players"]!, p => p["name"]!.ToString() == "Ana" && p["isGm"]?.Value<bool>() == true);
+        }
+
+        [Fact]
         public async Task Overview_ListsPlayers_WithAgentsMarked()
         {
             await AddAgent(gm, "Narrator");

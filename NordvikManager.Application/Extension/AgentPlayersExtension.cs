@@ -10,12 +10,11 @@ namespace NordvikManager.Application.Extension
         /// </summary>
         public static void ReleaseAgentsOf(this IDbContext dbContext, IEnumerable<Guid> playerIds)
         {
-            var ids = playerIds.ToHashSet();
+            var ids = playerIds.Distinct().Cast<Guid?>().ToList();
             if (ids.Count == 0)
                 return;
-            foreach (var agent in dbContext.Players.Where(p => p.IsAgent && p.AgentOwnerPlayerId != null).ToList())
-                if (ids.Contains(agent.AgentOwnerPlayerId!.Value))
-                    agent.AgentOwnerPlayerId = null;
+            foreach (var agent in dbContext.Players.Where(p => p.IsAgent && ids.Contains(p.AgentOwnerPlayerId)).ToList())
+                agent.AgentOwnerPlayerId = null;
         }
     }
 }

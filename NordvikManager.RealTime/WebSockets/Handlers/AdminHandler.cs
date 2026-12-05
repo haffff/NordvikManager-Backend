@@ -1,6 +1,8 @@
 ﻿using NordvikManager.Application.Commands.Player.AddAgentPlayer;
 using NordvikManager.Application.Commands.Player.RemovePlayer;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Extensions;
@@ -14,6 +16,12 @@ namespace NordvikManager.WebSockets.Handlers
     public class AdminHandler : IWebSocketHandler
     {
         private IMediator mediator;
+
+        // What clients read: camelCase, like the other broadcasts.
+        private static readonly JsonSerializer CamelSerializer = JsonSerializer.Create(new JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver(),
+        });
 
         public AdminHandler(IMediator mediator)
         {
@@ -42,7 +50,7 @@ namespace NordvikManager.WebSockets.Handlers
                 Color = data["color"]?.ToString(),
                 OwnerPlayerId = Guid.TryParse(data["ownerPlayerId"]?.ToString(), out var ownerId) ? ownerId : null,
             });
-            parsedMsg.Data = JObject.FromObject(added);
+            parsedMsg.Data = JObject.FromObject(added, CamelSerializer);
             return CommandResponse.Ok;
         }
 

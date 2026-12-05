@@ -303,7 +303,10 @@ namespace NordvikManager.Services.Implementations
         public async Task<WebSocketCommand> HandleCommand(PlayerDTO player, WebSocketCommand message)
         {
             WebSocketCommand webSocketCommand = await HandleWebSocketCommand(message, player);
-            await HandlePostCommand(player, webSocketCommand);
+            // An AI tool's answers meant for the sender alone (refusals, help, "no player named...")
+            // are the tool's result: they don't pop up in its player's open browser.
+            if (!(message.FromAgent && webSocketCommand.OnlyToSender))
+                await HandlePostCommand(player, webSocketCommand);
             return webSocketCommand;
         }
 

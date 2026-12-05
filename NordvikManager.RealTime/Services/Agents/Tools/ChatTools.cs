@@ -79,6 +79,9 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class RollTool : IAgentTool
     {
+        private static double? Number(JToken? token) =>
+            token != null && token.Type is JTokenType.Integer or JTokenType.Float ? token.Value<double>() : null;
+
         public string Name => "roll";
         public string Description =>
             "Rolls dice in the chat as your player and returns the result, e.g. \"1d20+5\" or \"4d6\". " +
@@ -98,25 +101,27 @@ namespace NordvikManager.Services.Agents.Tools
             var processed = await context.RunCommandAsync(WebSocketCommandNames.CmdChatPush, new JValue(command));
             var card = processed.Data?.ToString();
             // The chat shows a roll card (JSON); the model gets what was rolled and the total.
+            // The dice are rolled by now: whatever the card looks like, this reports it, never fails.
+            JToken? roll = null;
             try
             {
-                var roll = JObject.Parse(card ?? "{}")["roll"];
-                if (roll != null)
-                    return AgentToolResult.Json(new
-                    {
-                        dice,
-                        result = roll["result"]?.Value<int>(),
-                        rolled = roll["rolled"]?.ToString(),
-                        successes = roll["successCount"]?.Value<int?>(),
-                        failures = roll["failureCount"]?.Value<int?>(),
-                        @private = AgentArgs.Bool(args, "private") ? true : (bool?)null,
-                    });
+                roll = JObject.Parse(card ?? "{}")["roll"];
             }
             catch (Newtonsoft.Json.JsonException)
             {
                 // not a roll card: an answer such as "Invalid Roll"
             }
-            return AgentToolResult.Ok(card ?? "Rolled.");
+            if (roll == null)
+                return AgentToolResult.Ok(card ?? "Rolled.");
+            return AgentToolResult.Json(new
+            {
+                dice,
+                result = Number(roll["result"]),
+                rolled = roll["rolled"]?.ToString(),
+                successes = Number(roll["successCount"]),
+                failures = Number(roll["failureCount"]),
+                @private = AgentArgs.Bool(args, "private") ? true : (bool?)null,
+            });
         }
     }
 }
