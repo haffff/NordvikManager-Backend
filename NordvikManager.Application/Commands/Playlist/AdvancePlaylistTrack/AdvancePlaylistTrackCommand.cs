@@ -21,6 +21,8 @@ namespace NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack
     {
         public CommandResponse Response { get; set; }
         public bool Ended { get; set; }
+        /// <summary>Nothing to move to (going back with no order): the playback stays as it is.</summary>
+        public bool Unchanged { get; set; }
         public List<Guid> NextTrackOrder { get; set; } = new();
         public int NextTrackIndex { get; set; }
         public Guid? NextTrackId { get; set; }

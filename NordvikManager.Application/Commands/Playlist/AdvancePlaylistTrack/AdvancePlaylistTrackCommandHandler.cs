@@ -46,7 +46,12 @@ namespace NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack
 
             string? NameOf(Guid trackId) => playlist.Tracks.FirstOrDefault(t => t.Id == trackId)?.Name;
 
-            if (request.Back && request.CurrentTrackOrder.Count > 0)
+            // Going back never ends the playlist: with no order to go back in (it emptied while
+            // playing), nothing changes.
+            if (request.Back && request.CurrentTrackOrder.Count == 0)
+                return new AdvancePlaylistTrackResult { Response = CommandResponse.Ok, Ended = false, Unchanged = true };
+
+            if (request.Back)
             {
                 // Before the first track: the last one of this lap when the playlist repeats,
                 // else the first again. Going back never ends the playlist.

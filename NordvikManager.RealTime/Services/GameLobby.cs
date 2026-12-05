@@ -122,6 +122,34 @@ namespace NordvikManager.Services.Implementations
                     await connected.Value.SendMessageToPlayer(message);
         }
 
+        /// <summary>
+        /// A command to every connected player, its data made for each: <paramref name="dataFor"/>
+        /// gets whether the recipient runs the game (the owner and co-GMs), for what only GMs see.
+        /// </summary>
+        public async Task SendToEachAsync(string command, Func<bool, object> dataFor)
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            foreach (var connected in ConnectedPlayers.ToList())
+            {
+                var runsGame = await CanEditGameAsync(connected.Key, mediator);
+                await connected.Value.SendMessageToPlayer(new WebSocketCommand
+                {
+                    Command = command,
+                    GameId = GameId,
+                    Result = WebSocketCommandNames.ResultOk,
+                    Data = JToken.FromObject(dataFor(runsGame)),
+                });
+            }
+        }
+
+        /// <summary>Whether the player runs the game: the owner, or a co-GM (Edit on the game).</summary>
+        public async Task<bool> RunsGameAsync(PlayerDTO player)
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            return await CanEditGameAsync(player, scope.ServiceProvider.GetRequiredService<IMediator>());
+        }
+
         private async Task<bool> CanEditGameAsync(PlayerDTO player, IMediator mediator) =>
             player.IsOwner == true || await mediator.Send(new CheckPermissionsCommand
             {
