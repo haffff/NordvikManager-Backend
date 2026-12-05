@@ -39,6 +39,9 @@ namespace NordvikManager.Application.Commands.Agent
             var actAs = game.DrivableBy(me).FirstOrDefault(p => p.Id == token.ActAsPlayerId);
             if (actAs == null)
                 return null;
+            // The game's AI switches: off, its tokens stop working (and work again once it's on).
+            if ((await AiSwitches.ReadAsync(dbContext, game.Id, cancellationToken)).RefusalFor(actAs.IsAgent) != null)
+                return null;
 
             if (token.LastUsedAt == null || now - token.LastUsedAt > LastUsedPrecision)
             {

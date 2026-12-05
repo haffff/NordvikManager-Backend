@@ -64,6 +64,8 @@ namespace NordvikManager.Services.Agents.Tools
             var value = AgentArgs.String(args, "value", required: true) ?? string.Empty;
             if (value.Length > MaxValueLength)
                 throw new AgentToolException($"The value is too long: at most {MaxValueLength} characters.");
+            if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
+                throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
 
             var existing = (await context.Mediator.Send(new GetPropertiesCommand
             {

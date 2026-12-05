@@ -1,3 +1,4 @@
+using NordvikManager.Application.Commands.Agent;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
@@ -21,7 +22,10 @@ namespace NordvikManager.Application.Commands.Player.GetDrivablePlayers
             if (game == null)
                 return new List<PlayerDTO>();
 
+            // AI players switched off: none to connect an AI as.
+            var aiPlayers = (await AiSwitches.ReadAsync(dbContext, game.Id, cancellationToken)).AiPlayers;
             return game.DrivableBy(game.Players.FirstOrDefault(p => p.Id == request.PlayerId))
+                .Where(p => aiPlayers || !p.IsAgent)
                 .Select(p =>
                 {
                     var dto = mapper.Map<PlayerDTO>(p);
