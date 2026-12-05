@@ -318,7 +318,8 @@ namespace NordvikManager.Services.Agents
                 ? $"You act as {asker.Name}'s player and can do exactly what they may, through the tools. "
                 : $"You act as {actor.Name}, the game's AI player, and can do exactly what it may, through the tools. ") +
             "Use the tools to look things up (start with get_game_overview when you need context) and to act when asked to; " +
-            "never claim to have done something a tool refused or that you didn't do. Answer briefly, in plain text for a chat message " +
+            "never claim to have done something a tool refused or that you didn't do. Before deleting or clearing anything, ask first " +
+            "unless the question clearly asked for it. Answer briefly, in plain text for a chat message " +
             "(no markdown headings or tables), in the language of the question.";
 
         // True when the answer is in the chat.

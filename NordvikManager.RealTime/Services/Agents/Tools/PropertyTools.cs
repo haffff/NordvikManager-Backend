@@ -65,23 +65,8 @@ namespace NordvikManager.Services.Agents.Tools
             if (value.Length > MaxValueLength)
                 throw new AgentToolException($"The value is too long: at most {MaxValueLength} characters.");
 
-            var existing = (await context.Mediator.Send(new GetPropertiesCommand
-            {
-                Player = context.Call.Actor,
-                ParentID = parentId,
-                PropertyName = name,
-            })).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
-
-            if (existing?.IsProtected == true)
-                throw new AgentToolException($"\"{name}\" is protected: only the game's actions set it.");
-
-            if (existing != null)
-                await context.RunCommandAsync(WebSocketCommandNames.PropertyUpdate,
-                    new JObject { ["id"] = existing.Id, ["parentID"] = parentId, ["name"] = name, ["value"] = value });
-            else
-                await context.RunCommandAsync(WebSocketCommandNames.PropertyAdd,
-                    new JObject { ["parentID"] = parentId, ["name"] = name, ["value"] = value });
-            return AgentToolResult.Ok(existing != null ? $"{name} set to {AgentJson.Clip(value, 100)}." : $"{name} added: {AgentJson.Clip(value, 100)}.");
+            var updated = await AgentProperties.SetAsync(context, parentId, name, value);
+            return AgentToolResult.Ok(updated ? $"{name} set to {AgentJson.Clip(value, 100)}." : $"{name} added: {AgentJson.Clip(value, 100)}.");
         }
     }
 
@@ -93,6 +78,33 @@ namespace NordvikManager.Services.Agents.Tools
             if (text.Equals("game", StringComparison.OrdinalIgnoreCase))
                 return context.GameId;
             return Guid.TryParse(text, out var id) ? id : throw new AgentToolException("\"parentId\" must be an id (a GUID) or \"game\".");
+        }
+
+        /// <summary>The entity's property of that name, if the actor can see it.</summary>
+        public static async Task<NordvikManager.Application.DataTransferObjects.Game.PropertyDTO?> FindAsync(AgentToolContext context, Guid parentId, string name) =>
+            (await context.Mediator.Send(new GetPropertiesCommand
+            {
+                Player = context.Call.Actor,
+                ParentID = parentId,
+                PropertyName = name,
+            })).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
+
+        /// <summary>Sets a property as the actor, adding it when missing; true when it existed. Protected ones are refused.</summary>
+        public static async Task<bool> SetAsync(AgentToolContext context, Guid parentId, string name, string value)
+        {
+            if (value.Length > SetPropertyTool.MaxValueLength)
+                throw new AgentToolException($"The value of \"{name}\" is too long: at most {SetPropertyTool.MaxValueLength} characters.");
+            var existing = await FindAsync(context, parentId, name);
+            if (existing?.IsProtected == true)
+                throw new AgentToolException($"\"{name}\" is protected: only the game's actions set it.");
+
+            if (existing != null)
+                await context.RunCommandAsync(WebSocketCommandNames.PropertyUpdate,
+                    new JObject { ["id"] = existing.Id, ["parentID"] = parentId, ["name"] = name, ["value"] = value });
+            else
+                await context.RunCommandAsync(WebSocketCommandNames.PropertyAdd,
+                    new JObject { ["parentID"] = parentId, ["name"] = name, ["value"] = value });
+            return existing != null;
         }
     }
 }

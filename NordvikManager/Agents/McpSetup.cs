@@ -121,7 +121,7 @@ namespace NordvikManager.Agents
             Name = tool.Name,
             Description = tool.Description,
             InputSchema = JsonSerializer.SerializeToElement(tool.InputSchema),
-            Annotations = new ToolAnnotations { ReadOnlyHint = tool.ReadOnly, OpenWorldHint = false },
+            Annotations = new ToolAnnotations { ReadOnlyHint = tool.ReadOnly, DestructiveHint = tool.Destructive, OpenWorldHint = false },
         };
 
         private static CallToolResult Text(string text, bool isError) => new()

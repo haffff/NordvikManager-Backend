@@ -23,6 +23,8 @@ namespace NordvikManager.Services.Agents
         JsonObject InputSchema { get; }
         /// <summary>Only reads: no change to the game.</summary>
         bool ReadOnly { get; }
+        /// <summary>Deletes or wipes something: MCP clients ask the user before running it.</summary>
+        bool Destructive => false;
 
         Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args);
     }
