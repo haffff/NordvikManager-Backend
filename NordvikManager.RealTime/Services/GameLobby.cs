@@ -298,10 +298,13 @@ namespace NordvikManager.Services.Implementations
             await HandlePostCommand(player, webSocketCommand);
         }
 
-        public async Task HandleCommand(PlayerDTO player, WebSocketCommand message)
+        /// <summary>Runs a command as the player and broadcasts it; returns the processed command
+        /// (an error_* command with the reason when it was refused).</summary>
+        public async Task<WebSocketCommand> HandleCommand(PlayerDTO player, WebSocketCommand message)
         {
             WebSocketCommand webSocketCommand = await HandleWebSocketCommand(message, player);
             await HandlePostCommand(player, webSocketCommand);
+            return webSocketCommand;
         }
 
         /// <summary>

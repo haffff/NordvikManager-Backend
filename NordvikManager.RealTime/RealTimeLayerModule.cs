@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NordvikManager.Services;
+using NordvikManager.Services.Agents;
 using NordvikManager.Services.Implementations;
 using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.Services.Interfaces;
@@ -26,14 +27,17 @@ namespace NordvikManager
             services.AddSingleton<ILobbyRegistry, LobbyRegistry>();
             services.AddSingleton<ISignalingService, SignalingService>();
             services.AddSingleton<IWebRTCSessionService, WebRTCSessionService>();
+            services.AddSingleton<IAgentToolCatalog, AgentToolCatalog>();
 
-            // WebSocket-command handlers and action steps live in this assembly, found by reflection.
+            // WebSocket-command handlers, action steps and AI tools live in this assembly, found by reflection.
             foreach (var type in typeof(RealTimeLayerModule).Assembly.GetTypes())
             {
                 if (type.GetInterface(nameof(IWebSocketHandler)) != null)
                     services.AddScoped(typeof(IWebSocketHandler), type);
                 if (type.GetInterface(nameof(IActionStepDefinition)) != null)
                     services.AddSingleton(typeof(IActionStepDefinition), type);
+                if (type.IsClass && !type.IsAbstract && type.GetInterface(nameof(IAgentTool)) != null)
+                    services.AddSingleton(typeof(IAgentTool), type);
             }
         }
     }

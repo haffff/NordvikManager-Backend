@@ -1,4 +1,6 @@
-﻿using NordvikManager.Application.Commands.Player.RemovePlayer;
+﻿using NordvikManager.Application.Commands.Player.AddAgentPlayer;
+using NordvikManager.Application.Commands.Player.RemovePlayer;
+using Newtonsoft.Json.Linq;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Extensions;
@@ -23,8 +25,25 @@ namespace NordvikManager.WebSockets.Handlers
             return parsedMsg.Command switch
             {
                 WebSocketCommandNames.PlayerKick => await RemovePlayer(parsedMsg, player),
+                WebSocketCommandNames.AgentPlayerAdd => await AddAgentPlayer(parsedMsg, player),
                 _ => null,
             };
+        }
+
+        // Everyone gets the new player (their player lists update); a refusal goes back to the GM alone.
+        private async Task<CommandResponse?> AddAgentPlayer(WebSocketCommand parsedMsg, PlayerDTO player)
+        {
+            var data = parsedMsg.Data as JObject ?? new JObject();
+            var added = await mediator.Send(new AddAgentPlayerCommand
+            {
+                GameId = parsedMsg.GameId ?? default,
+                Player = player,
+                Name = data["name"]?.ToString() ?? string.Empty,
+                Color = data["color"]?.ToString(),
+                OwnerPlayerId = Guid.TryParse(data["ownerPlayerId"]?.ToString(), out var ownerId) ? ownerId : null,
+            });
+            parsedMsg.Data = JObject.FromObject(added);
+            return CommandResponse.Ok;
         }
 
         private async Task<CommandResponse?> RemovePlayer(WebSocketCommand parsedMsg, PlayerDTO player)

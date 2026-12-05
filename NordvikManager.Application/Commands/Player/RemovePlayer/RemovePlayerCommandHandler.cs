@@ -31,6 +31,7 @@ namespace NordvikManager.Application.Commands.Player.RemovePlayer
             if (playerToDelete.Id == game.MasterId)
                 throw new PermissionException(Domain.Enums.Permission.All);
 
+            dbContext.ReleaseAgentsOf(new[] { playerToDelete.Id });
             game.Players.Remove(playerToDelete);
             dbContext.SaveChanges();
             return CommandResponse.Ok;

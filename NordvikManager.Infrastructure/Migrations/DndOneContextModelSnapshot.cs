@@ -357,6 +357,9 @@ namespace NordvikManager.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("AgentOwnerPlayerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CentralServerUserId")
                         .HasColumnType("TEXT");
 
@@ -368,6 +371,9 @@ namespace NordvikManager.Infrastructure.Migrations
 
                     b.Property<string>("Image")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAgent")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
@@ -517,6 +523,9 @@ namespace NordvikManager.Infrastructure.Migrations
 
                     b.Property<Guid?>("RecipientId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("ViaAgent")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 

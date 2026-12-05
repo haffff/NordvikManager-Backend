@@ -7,7 +7,8 @@
     "IsTemplate": true,
     "Permission": null,
     "PlayerId": "00000000-0000-0000-0000-000000000004",
-    "RecipientId": "00000000-0000-0000-0000-000000000007"
+    "RecipientId": "00000000-0000-0000-0000-000000000007",
+    "ViaAgent": true
   },
   "filled": {
     "Created": "2026-01-02T03:04:05Z",
@@ -17,7 +18,8 @@
     "IsTemplate": true,
     "Permission": null,
     "PlayerId": "00000000-0000-0000-0000-000000000004",
-    "RecipientId": "00000000-0000-0000-0000-000000000007"
+    "RecipientId": "00000000-0000-0000-0000-000000000007",
+    "ViaAgent": true
   },
   "fresh": {
     "Created": null,
@@ -27,6 +29,7 @@
     "IsTemplate": false,
     "Permission": null,
     "PlayerId": "00000000-0000-0000-0000-000000000000",
-    "RecipientId": null
+    "RecipientId": null,
+    "ViaAgent": false
   }
 }
