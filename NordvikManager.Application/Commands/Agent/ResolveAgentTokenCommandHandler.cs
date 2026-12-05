@@ -1,0 +1,62 @@
+using NordvikManager.Application.DataTransferObjects.Agent;
+using NordvikManager.Application.DataTransferObjects.Game;
+using NordvikManager.Application.Extension;
+using NordvikManager.Application.Mapping;
+using NordvikManager.Infrastructure.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace NordvikManager.Application.Commands.Agent
+{
+    internal class ResolveAgentTokenCommandHandler : HandlerBase<ResolveAgentTokenCommand, AgentTokenIdentity?>
+    {
+        /// <summary>LastUsedAt is only rewritten this long after the last time, not on every request.</summary>
+        private static readonly TimeSpan LastUsedPrecision = TimeSpan.FromMinutes(1);
+
+        public ResolveAgentTokenCommandHandler(IDbContext dbContext, IMapper mapper) : base(dbContext, mapper)
+        {
+        }
+
+        public override async Task<AgentTokenIdentity?> Handle(ResolveAgentTokenCommand request, CancellationToken cancellationToken)
+        {
+            await base.Handle(request, cancellationToken);
+            if (!AgentTokens.LooksLikeToken(request.Token))
+                return null;
+
+            var hash = AgentTokens.Hash(request.Token);
+            var token = await dbContext.AgentTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+            var now = DateTime.UtcNow;
+            if (token == null || !token.IsLive(now))
+                return null;
+
+            if (await dbContext.BannedUsers.AnyAsync(b => b.CentralServerUserId == token.CentralUserId, cancellationToken))
+                return null;
+
+            var game = await dbContext.Games.Include(g => g.Players)
+                .FirstOrDefaultAsync(g => g.Id == token.GameId, cancellationToken);
+            if (game == null)
+                return null;
+            var me = game.PlayerOfUser(token.CentralUserId);
+            var actAs = game.DrivableBy(me).FirstOrDefault(p => p.Id == token.ActAsPlayerId);
+            if (actAs == null)
+                return null;
+
+            if (token.LastUsedAt == null || now - token.LastUsedAt > LastUsedPrecision)
+            {
+                token.LastUsedAt = now;
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            var player = mapper.Map<PlayerDTO>(actAs);
+            player.IsOwner = actAs.Id == game.MasterId;
+            return new AgentTokenIdentity
+            {
+                TokenId = token.Id,
+                TokenName = token.Name,
+                GameId = game.Id,
+                CentralUserId = token.CentralUserId,
+                Player = player,
+                OwnerName = me!.Name,
+            };
+        }
+    }
+}
