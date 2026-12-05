@@ -32,6 +32,7 @@ namespace NordvikManager.Infrastructure.Interfaces
         DbSet<TurnOrderEntryModel> TurnOrderEntries { get; }
         DbSet<ServerSecretModel> ServerSecrets { get; }
         DbSet<AgentTokenModel> AgentTokens { get; }
+        DbSet<AssistantSettingsModel> AssistantSettings { get; }
 
         /// <summary>
         /// Part of a database-stored resource's bytes, cut by the database (the whole column is

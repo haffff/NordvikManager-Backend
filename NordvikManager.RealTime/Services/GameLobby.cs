@@ -250,7 +250,7 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         private async Task<bool> TryHandleActionChatCommandAsync(WebSocketCommand message, PlayerDTO player)
         {
-            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String)
+            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String || message.Verbatim)
                 return false;
 
             var text = message.Data.ToString().Trim();

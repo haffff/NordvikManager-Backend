@@ -97,6 +97,11 @@
       "id": "addon-registry",
       "title": "Addons come from Central's registry",
       "detail": "The addons you can browse and install are the ones Central lists, downloaded through Central; another registry can't be set. An addon you have as a file still installs from the file."
+    },
+    {
+      "id": "no-ai",
+      "title": "No AI in the game",
+      "detail": "The in-game AI assistant (/ai) and connecting players' own AI apps (Claude, Copilot, Cursor) need the local server: its owner sets the AI provider and key there, and it takes the AI apps' connections."
     }
   ]
 }

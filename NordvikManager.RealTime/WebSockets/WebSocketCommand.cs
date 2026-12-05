@@ -52,6 +52,11 @@ namespace NordvikManager.WebSockets
         [JsonIgnore]
         public bool FromAgent { get; set; }
 
+        // Server code's chat text (the in-game assistant's answers): stored and shown as it is,
+        // never read as a slash command, with the VisibleTo/RecipientId the server set. Never from JSON.
+        [JsonIgnore]
+        public bool Verbatim { get; set; }
+
         /// <summary>Chat: sent by an AI on its player's behalf (or by an agent player). Only the
         /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
         [JsonProperty("viaAgent", DefaultValueHandling = DefaultValueHandling.Ignore)]

@@ -28,6 +28,7 @@ namespace NordvikManager
             services.AddSingleton<ISignalingService, SignalingService>();
             services.AddSingleton<IWebRTCSessionService, WebRTCSessionService>();
             services.AddSingleton<IAgentToolCatalog, AgentToolCatalog>();
+            services.AddSingleton<IAssistantService, AssistantService>();
 
             // WebSocket-command handlers, action steps and AI tools live in this assembly, found by reflection.
             foreach (var type in typeof(RealTimeLayerModule).Assembly.GetTypes())

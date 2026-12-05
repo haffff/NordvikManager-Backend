@@ -123,6 +123,29 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.ToTable("AgentTokens");
                 });
 
+            modelBuilder.Entity("NordvikManager.Domain.Entities.AssistantSettingsModel", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ActAsPlayerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DailyLimitPerPlayer")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GameId");
+
+                    b.ToTable("AssistantSettings");
+                });
+
             modelBuilder.Entity("NordvikManager.Domain.Entities.BannedUserModel", b =>
                 {
                     b.Property<Guid>("Id")

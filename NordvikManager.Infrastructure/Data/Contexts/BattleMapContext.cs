@@ -252,6 +252,7 @@ namespace NordvikManager.Data.Contexts
         public DbSet<TurnOrderEntryModel>? TurnOrderEntries { get; set; }
         public DbSet<ServerSecretModel> ServerSecrets { get; set; }
         public DbSet<AgentTokenModel> AgentTokens { get; set; }
+        public DbSet<AssistantSettingsModel> AssistantSettings { get; set; }
 
         private sealed class BlobRow
         {

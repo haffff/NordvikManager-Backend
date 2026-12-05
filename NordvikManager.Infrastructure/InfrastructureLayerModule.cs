@@ -48,6 +48,10 @@ namespace NordvikManager.Infrastructure
             services.AddScoped<IAddonRepositoryService, AddonRepositoryService>();
             services.AddScoped<IVersionService, VersionService>();
             services.AddHttpClient();
+            // The in-game assistant's model (/ai): its own timeout per request (server setting).
+            services.AddHttpClient(NordvikManager.Infrastructure.Services.Assistant.OpenAiCompatibleChatClient.HttpClientName,
+                client => client.Timeout = System.Threading.Timeout.InfiniteTimeSpan);
+            services.AddSingleton<NordvikManager.Infrastructure.Services.Assistant.IChatModelClient, NordvikManager.Infrastructure.Services.Assistant.OpenAiCompatibleChatClient>();
             services.AddSingleton(ServerSettingsOptions.FromConfiguration(configuration));
             services.AddSingleton<IServerSettingsStore, ServerSettingsStore>();
             // appsettings hosts plus the ones saved from Application Settings, kept current on every save.

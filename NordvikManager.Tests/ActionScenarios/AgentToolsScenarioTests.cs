@@ -35,7 +35,7 @@ namespace NordvikManager.Tests.ActionScenarios
     // real lobby, handlers and permissions over an in-memory SQLite game; only the players'
     // browsers are stood in for.
     [Collection("ActionScenarios")]
-    public class AgentToolsScenarioTests : IDisposable
+    public partial class AgentToolsScenarioTests : IDisposable
     {
         private readonly SqliteConnection keepAlive;
         private readonly ServiceProvider services;
@@ -63,6 +63,14 @@ namespace NordvikManager.Tests.ActionScenarios
             collection.AddSingleton<IConfiguration>(config);
             InfrastructureLayerModule.Register(collection, config);
             ApplicationLayerModule.Register(collection, config);
+            // The in-game assistant (AgentToolsScenarioTests.Assistant.cs): settings in memory, a scripted model.
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(collection,
+                ServiceDescriptor.Singleton<NordvikManager.Infrastructure.Interfaces.IServerSettingsStore>(settingsStore));
+            collection.AddSingleton<NordvikManager.Infrastructure.Services.Assistant.IChatModelClient>(model);
+            collection.AddSingleton<ILobbyRegistry>(registry);
+            collection.AddSingleton<IAgentToolCatalog>(sp => new AgentToolCatalog(sp.GetServices<IAgentTool>(),
+                sp.GetRequiredService<IServiceScopeFactory>(), registry, NullLogger<AgentToolCatalog>.Instance));
+            collection.AddSingleton<IAssistantService, AssistantService>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
             collection.AddSingleton(new Mock<IPlaybackService>().Object);
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly

@@ -44,6 +44,7 @@ namespace NordvikManager.Application.Commands.Game.RemoveGame
 
             // Its AI connections (no foreign key: a token only names its game).
             dbContext.AgentTokens.RemoveRange(dbContext.AgentTokens.Where(t => t.GameId == game.Id));
+            dbContext.AssistantSettings.RemoveRange(dbContext.AssistantSettings.Where(s => s.GameId == game.Id));
             dbContext.Games.Remove(game);
 
             dbContext.SaveChanges();
