@@ -1,0 +1,29 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace NordvikManager.Services.Agents
+{
+    /// <summary>
+    /// Something an AI may do in a game: the same tools back the MCP endpoint and the in-game
+    /// assistant. Write tools go through the lobby's own command path (permissions, hooks,
+    /// broadcast), so an AI can never do more than its player.
+    /// </summary>
+    public interface IAgentTool
+    {
+        /// <summary>snake_case, unique.</summary>
+        string Name { get; }
+        /// <summary>For the model: what it does and when to use it.</summary>
+        string Description { get; }
+        /// <summary>JSON Schema of the arguments (an object schema).</summary>
+        JsonObject InputSchema { get; }
+        /// <summary>Only reads: no change to the game.</summary>
+        bool ReadOnly { get; }
+
+        Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args);
+    }
+}

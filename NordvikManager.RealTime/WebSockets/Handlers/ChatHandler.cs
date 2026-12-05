@@ -54,6 +54,7 @@ namespace NordvikManager.WebSockets.Handlers
             // player sends is text, even JSON that looks like a template — the client
             // renders templates only when this flag is set.
             parsedMsg.IsTemplate = parsedMsg.FromServer;
+            parsedMsg.ViaAgent = parsedMsg.FromAgent || player.IsAgent;
             if (!parsedMsg.IsTemplate && parsedMsg.Data != null && parsedMsg.Data.Type != JTokenType.String)
                 parsedMsg.Data = new JValue(parsedMsg.Data.ToString(Formatting.None));
 
@@ -73,6 +74,7 @@ namespace NordvikManager.WebSockets.Handlers
             message.RecipientId = parsedMsg.RecipientId;
             message.VisibleTo = parsedMsg.VisibleTo;
             message.IsTemplate = parsedMsg.IsTemplate;
+            message.ViaAgent = parsedMsg.ViaAgent;
 
             (var response, _) = await mediator.Send(message);
 

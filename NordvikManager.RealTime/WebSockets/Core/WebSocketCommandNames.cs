@@ -16,6 +16,8 @@
 
         // Admin  
         public const string PlayerKick = "player_kick";
+        /// <summary>A GM adds an AI-driven player: data { name, color?, ownerPlayerId? }; broadcast with the new player. Removed with player_kick.</summary>
+        public const string AgentPlayerAdd = "agent_player_add";
 
         // Actions  
         public const string ActionUpdate = "action_update";

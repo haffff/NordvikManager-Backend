@@ -24,5 +24,9 @@ namespace NordvikManager.Application.DataTransferObjects.Game
         public Dictionary<Guid, Permission>? Permissions { get; set; }
         /// <summary>Central Server user UUID (JWT sub). Used to match WebRTC peers to lobby players.</summary>
         public string? CentralServerUserId { get; set; }
+        /// <summary>An AI-driven player made by a GM (see PlayerModel.IsAgent).</summary>
+        public bool IsAgent { get; set; }
+        /// <summary>For an agent player: the player who may drive it besides the GMs.</summary>
+        public Guid? AgentOwnerPlayerId { get; set; }
     }
 }

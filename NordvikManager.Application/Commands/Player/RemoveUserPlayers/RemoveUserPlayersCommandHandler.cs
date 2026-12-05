@@ -1,3 +1,4 @@
+using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Guards;
 using NordvikManager.Domain.Enums;
@@ -22,6 +23,7 @@ namespace NordvikManager.Application.Commands.Player.RemoveUserPlayers
 
             Guard.Argument(players.Count > 0, nameof(request.CentralUserId));
 
+            dbContext.ReleaseAgentsOf(players.Select(p => p.Id));
             dbContext.Players.RemoveRange(players);
             dbContext.SaveChanges();
 

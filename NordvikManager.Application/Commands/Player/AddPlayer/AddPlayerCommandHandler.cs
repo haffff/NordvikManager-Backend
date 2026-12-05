@@ -38,7 +38,8 @@ namespace NordvikManager.Application.Commands.BattleMap
                 return null;
             }
 
-            var player = game?.Players?.FirstOrDefault(x => x.CentralServerUserId == request.User?.Id);
+            // A user without an id matches nobody: the system and agent players have none.
+            var player = game?.Players?.FirstOrDefault(x => x.CentralServerUserId != null && x.CentralServerUserId == request.User?.Id);
 
             if (player == null)
             {

@@ -13,6 +13,8 @@ namespace NordvikManager.Application.DataTransferObjects.Chat
         public Guid? RecipientId { get; set; }
         /// <summary>Data is a server-made chat template; otherwise it's plain text.</summary>
         public bool IsTemplate { get; set; }
+        /// <summary>Sent by an AI on its player's behalf.</summary>
+        public bool ViaAgent { get; set; }
         public Permission? Permission { get; set; }
     }
 }

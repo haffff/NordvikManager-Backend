@@ -1,3 +1,4 @@
+using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Domain.Entities;
 using NordvikManager.Domain.Enums;
@@ -35,6 +36,7 @@ namespace NordvikManager.Application.Commands.Player.BanUser
 
             if (players.Count > 0)
             {
+                dbContext.ReleaseAgentsOf(players.Select(p => p.Id));
                 dbContext.Players.RemoveRange(players);
             }
 

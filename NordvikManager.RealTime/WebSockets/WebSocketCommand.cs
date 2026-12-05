@@ -47,5 +47,14 @@ namespace NordvikManager.WebSockets
         /// the server decides this — ChatHandler overwrites whatever a client sent.</summary>
         [JsonProperty("isTemplate")]
         public bool IsTemplate { get; set; }
+
+        /// <summary>Set by an AI tool (MCP, assistant); never read from a client's JSON.</summary>
+        [JsonIgnore]
+        public bool FromAgent { get; set; }
+
+        /// <summary>Chat: sent by an AI on its player's behalf (or by an agent player). Only the
+        /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
+        [JsonProperty("viaAgent", DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool ViaAgent { get; set; }
     }
 }

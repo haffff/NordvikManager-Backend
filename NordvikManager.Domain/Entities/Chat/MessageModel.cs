@@ -17,5 +17,7 @@ namespace NordvikManager.Domain.Entities.Chat
         public Guid? RecipientId { get; set; }
         /// <summary>Content is a chat template made by the server (roll card, Html...), not player text.</summary>
         public bool IsTemplate { get; set; }
+        /// <summary>Sent by an AI on its player's behalf (MCP or the assistant); the client marks it.</summary>
+        public bool ViaAgent { get; set; }
     }
 }
