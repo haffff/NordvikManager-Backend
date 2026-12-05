@@ -16,6 +16,33 @@ namespace NordvikManager.Infrastructure.Services.Settings
         public UpdateSettings Updates { get; set; } = new();
 
         public UploadLimitSettings Uploads { get; set; } = new();
+
+        public AssistantServerSettings Assistant { get; set; } = new();
+    }
+
+    /// <summary>
+    /// The AI provider the in-game assistant (/ai) uses: any OpenAI-compatible chat completions
+    /// API (OpenAI, OpenRouter, Anthropic's and Gemini's compatible endpoints, Ollama, LM Studio).
+    /// The key is the server owner's: never sent to a browser (the settings answer HasApiKey).
+    /// </summary>
+    public class AssistantServerSettings
+    {
+        /// <summary>The API's base address, e.g. https://api.openai.com/v1 (".../chat/completions" is added).</summary>
+        public string? BaseUrl { get; set; }
+
+        public string? Model { get; set; }
+
+        /// <summary>Sent as "Authorization: Bearer"; none for a local server that needs none (Ollama).</summary>
+        public string? ApiKey { get; set; }
+
+        /// <summary>Tool calls one question may make, however the model groups them (the name predates that).</summary>
+        public int MaxToolRounds { get; set; } = 10;
+
+        /// <summary>How long one request to the provider may take.</summary>
+        public int TimeoutSeconds { get; set; } = 60;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(Model);
     }
 
     /// <summary>How much may be uploaded into one game, in MB; 0 = no limit (see UploadQuota).</summary>

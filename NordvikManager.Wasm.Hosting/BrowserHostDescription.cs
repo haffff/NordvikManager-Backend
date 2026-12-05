@@ -45,6 +45,9 @@ namespace NordvikManager.Wasm.Hosting
             new HostLimitation("addon-registry", "Addons come from Central's registry",
                 "The addons you can browse and install are the ones Central lists, downloaded through Central; another registry can't be set. "
                 + "An addon you have as a file still installs from the file."),
+            new HostLimitation("no-ai", "No AI in the game",
+                "The in-game AI assistant (/ai) and connecting players' own AI apps (Claude, Copilot, Cursor) need the local server: "
+                + "its owner sets the AI provider and key there, and it takes the AI apps' connections."),
         };
     }
 }

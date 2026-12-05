@@ -35,7 +35,7 @@ namespace NordvikManager.Tests.ActionScenarios
     // real lobby, handlers and permissions over an in-memory SQLite game; only the players'
     // browsers are stood in for.
     [Collection("ActionScenarios")]
-    public class AgentToolsScenarioTests : IDisposable
+    public partial class AgentToolsScenarioTests : IDisposable
     {
         private readonly SqliteConnection keepAlive;
         private readonly ServiceProvider services;
@@ -63,6 +63,14 @@ namespace NordvikManager.Tests.ActionScenarios
             collection.AddSingleton<IConfiguration>(config);
             InfrastructureLayerModule.Register(collection, config);
             ApplicationLayerModule.Register(collection, config);
+            // The in-game assistant (AgentToolsScenarioTests.Assistant.cs): settings in memory, a scripted model.
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(collection,
+                ServiceDescriptor.Singleton<NordvikManager.Infrastructure.Interfaces.IServerSettingsStore>(settingsStore));
+            collection.AddSingleton<NordvikManager.Infrastructure.Services.Assistant.IChatModelClient>(model);
+            collection.AddSingleton<ILobbyRegistry>(registry);
+            collection.AddSingleton<IAgentToolCatalog>(sp => new AgentToolCatalog(sp.GetServices<IAgentTool>(),
+                sp.GetRequiredService<IServiceScopeFactory>(), registry, NullLogger<AgentToolCatalog>.Instance));
+            collection.AddSingleton<IAssistantService, AssistantService>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
             collection.AddSingleton(new Mock<IPlaybackService>().Object);
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly
@@ -361,6 +369,66 @@ namespace NordvikManager.Tests.ActionScenarios
             var missing = await Run(player, "move_element", new { left = 1, top = 2 });
             Assert.True(missing.IsError);
             Assert.Contains("elementId", missing.Text);
+        }
+
+        private List<ActionModel> StoredActions()
+        {
+            using var scope = services.CreateScope();
+            var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+            return db.Set<ActionModel>().ToList();
+        }
+
+        private static object RollAction(string stepType = "RollDice") => new
+        {
+            prefix = "my",
+            name = "check",
+            description = "A d20 check.",
+            hook = 0,
+            content = new object[] { new { Type = stepType, Data = new { DiceString = "1d20", PrintToChat = true } } },
+        };
+
+        [Fact]
+        public async Task CreateAction_ByTheGm_AddsItSwitchedOff_AndItRunsByName()
+        {
+            var result = await Run(gm, "create_action", RollAction());
+
+            Assert.False(result.IsError, result.Text);
+            Assert.Contains("\"call\":\"my/check\"", result.Text);
+            var stored = Assert.Single(StoredActions());
+            Assert.Equal("check", stored.Name);
+            Assert.False(stored.IsEnabled);
+            Assert.Contains("RollDice", stored.Content);
+
+            var run = await Run(gm, "run_action", new { name = "my/check" });
+            Assert.False(run.IsError, run.Text);
+        }
+
+        [Fact]
+        public async Task CreateAction_IsRefusedToAPlayer()
+        {
+            var result = await Run(player, "create_action", RollAction());
+
+            Assert.True(result.IsError);
+            Assert.Empty(StoredActions());
+        }
+
+        [Fact]
+        public async Task CreateAction_WithAnUnknownStep_NamesIt_AndAddsNothing()
+        {
+            var result = await Run(gm, "create_action", new
+            {
+                name = "nested",
+                content = new object[]
+                {
+                    new { Type = "RollDice", Data = new { DiceString = "1d6" } },
+                    new { Type = "If", Data = new { Then = new object[] { new { Type = "MakeCoffee", Data = new { } } } } },
+                },
+            });
+
+            Assert.True(result.IsError);
+            Assert.Contains("MakeCoffee", result.Text);
+            Assert.Contains("ACTIONS.md", result.Text);
+            Assert.Empty(StoredActions());
         }
 
         [Fact]

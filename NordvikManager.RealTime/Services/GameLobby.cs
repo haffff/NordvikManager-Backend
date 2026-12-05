@@ -250,7 +250,7 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         private async Task<bool> TryHandleActionChatCommandAsync(WebSocketCommand message, PlayerDTO player)
         {
-            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String)
+            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String || message.Verbatim)
                 return false;
 
             var text = message.Data.ToString().Trim();
@@ -372,6 +372,23 @@ namespace NordvikManager.Services.Implementations
         /// Broadcasts or routes a processed command to the appropriate connected players.
         /// </summary>
         public async Task HandlePostCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
+        {
+            try
+            {
+                await SendProcessedCommand(player, webSocketCommand);
+            }
+            finally
+            {
+                // Work waiting for this command to reach the players (an /ai answer after its question); once.
+                if (webSocketCommand?.AfterSent is { } afterSent)
+                {
+                    webSocketCommand.AfterSent = null;
+                    afterSent();
+                }
+            }
+        }
+
+        private async Task SendProcessedCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
         {
             // Renamed from `mediator` to `cmdMediator` to avoid shadowing the instance field
             using var cmdScope = serviceScopeFactory.CreateScope();

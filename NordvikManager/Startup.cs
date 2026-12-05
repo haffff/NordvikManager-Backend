@@ -1,3 +1,4 @@
+using NordvikManager.Agents;
 using NordvikManager.Application;
 using NordvikManager.Application.Helpers;
 using NordvikManager.Infrastructure.Imaging;
@@ -121,7 +122,7 @@ namespace NordvikManager
             services.AddSingleton<IThumbnailGenerator, SkiaThumbnailGenerator>();
             ApplicationLayerModule.Register(services, Configuration);
 
-            services.AddAuthorization(options =>
+            var authentication = services.AddAuthorization(options =>
             {
                 options.AddPolicy("ApiPolicy", policy =>
                 {
@@ -145,6 +146,9 @@ namespace NordvikManager
                     OnMessageReceived = context =>
                     {
                         context.Token = context.Request.Cookies["Authorization"];
+                        // An agent token (/mcp) is the AgentToken scheme's, not a JWT.
+                        if (context.Token == null && NordvikManager.Agents.AgentTokenAuthenticationHandler.HasAgentToken(context.Request))
+                            context.NoResult();
                         return Task.CompletedTask;
                     }
                 };
@@ -161,6 +165,9 @@ namespace NordvikManager
                     ClockSkew = TimeSpan.Zero
                 };
             });
+
+            // /mcp: users' own AI clients, with agent tokens (Agents/McpSetup).
+            services.AddNordvikMcp(authentication, ClientOrigins());
         }
 
         private string[] ClientOrigins()
@@ -194,8 +201,10 @@ namespace NordvikManager
             // Before anything reads the body or acts on the login cookie.
             app.UseMiddleware<CrossSiteRequestGuardMiddleWare>();
 
+            app.UseNordvikMcpOriginGuard();
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseNordvikMcpRateLimit();
 
             app.UseMiddleware<HandleExceptionMiddleWare>();
             app.UseMiddleware<GetUserIntoItemsMiddleWare>();
@@ -208,6 +217,7 @@ namespace NordvikManager
                     if (File.Exists(Path.Combine(env.WebRootPath, "index.html")))
                         await context.Response.SendFileAsync(Path.Combine(env.WebRootPath, "index.html"));
                 });
+                endpoints.MapNordvikMcp();
                 endpoints.MapControllerRoute(
                     name: "default",
                     pattern: "api/{controller}/{action}/{id?}");
@@ -236,12 +246,15 @@ namespace NordvikManager
             // MySQL has no migrations of its own yet (see DndOneContext's constructor comment)
             // and already got its schema via EnsureCreated() in that constructor — calling
             // Migrate() here too would try to apply the SQLite-flavored migrations against it.
+            // Instead it gets what later versions added (tables, columns, indexes; see MySqlSchemaUpgrade).
             using (var scope = app.ApplicationServices.CreateScope())
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<DndOneContext>();
                 var isMySql = dbContext.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true;
                 if (!isMySql)
                     dbContext.Database.Migrate();
+                else if (NordvikManager.Infrastructure.MySql.MySqlSchemaUpgrade.AddMissing(dbContext) is > 0 and var added)
+                    Console.WriteLine($"MySQL: added {added} missing tables, columns or indexes.");
             }
         }
     }

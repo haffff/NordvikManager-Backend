@@ -16,6 +16,22 @@ namespace NordvikManager.Application.DataTransferObjects.ServerSettings
         public AddonRegistryDTO AddonRegistry { get; set; } = new();
 
         public UploadLimitsDTO UploadLimits { get; set; } = new();
+
+        public AssistantServerSettingsDTO Assistant { get; set; } = new();
+    }
+
+    /// <summary>The in-game assistant's AI provider; the key itself is never sent back.</summary>
+    public class AssistantServerSettingsDTO
+    {
+        public string? BaseUrl { get; set; }
+
+        public string? Model { get; set; }
+
+        public bool HasApiKey { get; set; }
+
+        public int MaxToolRounds { get; set; }
+
+        public int TimeoutSeconds { get; set; }
     }
 
     /// <summary>MB per game; 0 = no limit.</summary>
