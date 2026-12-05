@@ -4,6 +4,18 @@
   "protocol": 2,
   "unavailable": [
     {
+      "path": "api/Agent/tokens",
+      "reason": "Connecting your own AI app (Claude, Copilot, Cursor) needs the MCP endpoint of a GM server; a browser can't take connections from other apps."
+    },
+    {
+      "path": "api/Agent/tokens",
+      "reason": "Connecting your own AI app (Claude, Copilot, Cursor) needs the MCP endpoint of a GM server; a browser can't take connections from other apps."
+    },
+    {
+      "path": "api/Agent/tokens/revoke",
+      "reason": "Connecting your own AI app (Claude, Copilot, Cursor) needs the MCP endpoint of a GM server; a browser can't take connections from other apps."
+    },
+    {
       "path": "api/Backup",
       "reason": "Backs up and restores the whole GM server (its database and files). A browser host keeps its games in the browser's storage instead."
     },

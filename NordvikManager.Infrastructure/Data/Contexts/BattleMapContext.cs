@@ -39,6 +39,10 @@ namespace NordvikManager.Data.Contexts
         {
             base.OnModelCreating(modelBuilder);
 
+            // Every MCP request looks its token up by hash.
+            modelBuilder.Entity<AgentTokenModel>().HasIndex(t => t.TokenHash).IsUnique();
+            modelBuilder.Entity<AgentTokenModel>().HasIndex(t => new { t.CentralUserId, t.GameId });
+
             modelBuilder.Entity<GameModel>()
                 .HasMany(g => g.Maps)
                 .WithOne(m => m.Game)
@@ -247,6 +251,7 @@ namespace NordvikManager.Data.Contexts
         public DbSet<TurnOrderModel>? TurnOrders { get; set; }
         public DbSet<TurnOrderEntryModel>? TurnOrderEntries { get; set; }
         public DbSet<ServerSecretModel> ServerSecrets { get; set; }
+        public DbSet<AgentTokenModel> AgentTokens { get; set; }
 
         private sealed class BlobRow
         {
