@@ -1,4 +1,6 @@
+using NordvikManager.Application.Commands.Addons.GetAddonsFromRepository;
 using NordvikManager.Application.Commands.ServerSettings;
+using NordvikManager.Application.DataTransferObjects;
 using NordvikManager.Application.DataTransferObjects.ServerSettings;
 using NordvikManager.Infrastructure.Services.Settings;
 using NordvikManager.Controllers;
@@ -41,6 +43,7 @@ namespace NordvikManager.Tests.Controllers
             ["SetSandboxAllowedOrigins"] = c => c.SetSandboxAllowedOrigins(new SetSandboxAllowedOriginsCommand { Origins = new List<string> { "https://cdn.example.com" } }),
             ["SetAddonRegistry"] = c => c.SetAddonRegistry(new SetAddonRegistryCommand { MainRepository = "https://mine.example/addons.json" }),
             ["SetUploadLimits"] = c => c.SetUploadLimits(new SetUploadLimitsCommand { GmGameLimitMb = 0, PlayerLimitMb = 300 }),
+            ["GetRegistryAddons"] = c => c.GetRegistryAddons(),
         };
 
         public static TheoryData<string, bool> NotLocalAdmin()
@@ -88,6 +91,34 @@ namespace NordvikManager.Tests.Controllers
                 .ThrowsAsync(new ServerSettingsException("Not an https origin"));
 
             Assert.IsType<BadRequestObjectResult>(await Actions[action](CreateController(LocalAdmin())));
+        }
+
+        [Fact]
+        public async Task GetRegistryAddons_ListsTheRegistrysAddons_ByName()
+        {
+            _mediator.Setup(m => m.Send(It.IsAny<GetAddonsFromRepositoryCommand>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<RegistryAddonDto>
+                {
+                    new() { Key = "pf2e", Name = "Pathfinder 2e", Version = "1.0" },
+                    new() { Key = "dnd5e", Name = "D&D 5e", Description = "Sheets", Version = "2.1", Author = "haffff" },
+                });
+
+            var result = Assert.IsType<OkObjectResult>(await CreateController(LocalAdmin()).GetRegistryAddons());
+
+            var json = System.Text.Json.JsonSerializer.Serialize(result.Value);
+            Assert.True(json.IndexOf("dnd5e", StringComparison.Ordinal) < json.IndexOf("pf2e", StringComparison.Ordinal));
+            Assert.Contains("\"Author\":\"haffff\"", json);
+        }
+
+        [Fact]
+        public async Task GetRegistryAddons_Returns502_WhenTheRegistryCantBeRead()
+        {
+            _mediator.Setup(m => m.Send(It.IsAny<GetAddonsFromRepositoryCommand>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new System.Net.Http.HttpRequestException("No such host"));
+
+            var result = Assert.IsType<ObjectResult>(await CreateController(LocalAdmin()).GetRegistryAddons());
+
+            Assert.Equal(StatusCodes.Status502BadGateway, result.StatusCode);
         }
 
         [Fact]

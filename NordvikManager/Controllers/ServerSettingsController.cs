@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace NordvikManager.Controllers
@@ -45,6 +46,25 @@ namespace NordvikManager.Controllers
         [HttpPut("addon-registry")]
         public Task<IActionResult> SetAddonRegistry([FromBody] SetAddonRegistryCommand command) =>
             AsLocalAdmin(async () => Ok(await _mediator.Send(command)));
+
+        /// <summary>
+        /// The addons in the registry in use, to pick featured ones from (Application Settings →
+        /// Addons → Browse). 502 with the reason when the registry can't be read.
+        /// </summary>
+        [HttpGet("addon-registry/addons")]
+        public Task<IActionResult> GetRegistryAddons() =>
+            AsLocalAdmin(async () =>
+            {
+                try
+                {
+                    var addons = await _mediator.Send(new NordvikManager.Application.Commands.Addons.GetAddonsFromRepository.GetAddonsFromRepositoryCommand());
+                    return Ok(addons.Select(a => new { a.Key, a.Name, a.Description, a.Version, a.Author }).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase));
+                }
+                catch (Exception ex) when (ex is not ServerSettingsException)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Couldn't read the addon registry: {ex.Message}" });
+                }
+            });
 
         /// <summary>How much may be uploaded into one game, in MB (0 = no limit): by its GMs together, and by each other player.</summary>
         [HttpPut("upload-limits")]
