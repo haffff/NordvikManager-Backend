@@ -41,7 +41,7 @@ namespace NordvikManager.Tests.Services
         {
             var mediator = new Mock<IMediator>();
             mediator.Setup(m => m.Send(It.IsAny<AddMessageCommand>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync((CommandResponse.Ok, 0L));
+                    .ReturnsAsync((CommandResponse.Ok, Guid.NewGuid()));
             mediator.Setup(m => m.Send(It.IsAny<GetGamePlayersCommand>(), It.IsAny<CancellationToken>()))
                     .ReturnsAsync(new List<PlayerDTO> { _gm, _alice });
             var scopes = new ServiceCollection()

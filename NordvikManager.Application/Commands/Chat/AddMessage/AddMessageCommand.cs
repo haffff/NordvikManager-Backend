@@ -2,7 +2,7 @@
 
 namespace NordvikManager.Application.Commands.Chat.AddMessage
 {
-    public class AddMessageCommand : CommandBase<(CommandResponse, long)>
+    public class AddMessageCommand : CommandBase<(CommandResponse, Guid)>
     {
         public Guid PlayerId { get; set; }
         public string Message { get; set; }

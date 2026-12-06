@@ -66,5 +66,10 @@ namespace NordvikManager.WebSockets
         /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
         [JsonProperty("viaAgent", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool ViaAgent { get; set; }
+
+        /// <summary>Chat: the stored message's id, so a GM can delete it (chat_remove). Only the
+        /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
+        [JsonProperty("messageId", NullValueHandling = NullValueHandling.Ignore)]
+        public Guid? MessageId { get; set; }
     }
 }

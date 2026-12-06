@@ -165,6 +165,10 @@
 
         // Chat
         public const string CmdChatPush = "chat_push";
+        /// <summary>A GM deletes one chat message; data: its id.</summary>
+        public const string CmdChatRemove = "chat_remove";
+        /// <summary>A GM deletes the game's whole chat.</summary>
+        public const string CmdChatClear = "chat_clear";
 
         // Client UI (addon sandbox)
         public const string CmdShowView           = "view_show";

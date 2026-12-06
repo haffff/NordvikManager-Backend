@@ -36,17 +36,17 @@ namespace NordvikManager.Application.UnitTests.Commands.Chat
             Assert.Equal(isTemplate, Db.Messages.Single(m => m.GameId == game.Id).IsTemplate);
         }
 
-        // Known pre-existing quirk: the returned long is hardcoded to 0 regardless of the
-        // created message's actual (Guid) Id — the second tuple slot is effectively unused.
+        // The id goes out with the message, so a GM can delete it (chat_remove).
         [Fact]
-        public async Task Handle_ValidRequest_ReturnedIdIsAlwaysZero_KnownQuirk()
+        public async Task Handle_ValidRequest_ReturnsTheStoredMessagesId()
         {
             var game = BuildGame();
             var cmd = new AddMessageCommand { GameID = game.Id, PlayerId = PlayerId, Message = "Hello" };
 
             var (_, id) = await Handler().Handle(cmd, CancellationToken.None);
 
-            Assert.Equal(0, id);
+            Assert.NotEqual(Guid.Empty, id);
+            Assert.Equal(id, Db.Messages.Single(m => m.GameId == game.Id).Id);
         }
 
         [Fact]
