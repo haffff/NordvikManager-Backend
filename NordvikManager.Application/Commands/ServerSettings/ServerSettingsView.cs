@@ -84,6 +84,11 @@ namespace NordvikManager.Application.Commands.ServerSettings
                     MaxToolRounds = saved.Assistant.MaxToolRounds,
                     TimeoutSeconds = saved.Assistant.TimeoutSeconds,
                 },
+                Mcp = new McpServerSettingsDTO
+                {
+                    Enabled = saved.Mcp.Enabled,
+                    GmOnly = saved.Mcp.GmOnly,
+                },
             };
         }
     }

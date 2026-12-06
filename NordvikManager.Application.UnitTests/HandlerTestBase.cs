@@ -29,6 +29,8 @@ namespace NordvikManager.Application.UnitTests
         protected readonly Guid PlayerId = Guid.NewGuid();
         private readonly string _dbName = Guid.NewGuid().ToString();
         protected IServiceProvider TestServiceProvider { get; private set; }
+        /// <summary>The server's settings (server-settings.json), in memory: defaults until a test changes them.</summary>
+        protected readonly MemoryServerSettingsStore ServerSettings = new();
 
         protected HandlerTestBase()
         {

@@ -12,8 +12,11 @@ namespace NordvikManager.Application.Commands.Agent
         /// <summary>LastUsedAt is only rewritten this long after the last time, not on every request.</summary>
         private static readonly TimeSpan LastUsedPrecision = TimeSpan.FromMinutes(1);
 
-        public ResolveAgentTokenCommandHandler(IDbContext dbContext, IMapper mapper) : base(dbContext, mapper)
+        private readonly IServerSettingsStore settings;
+
+        public ResolveAgentTokenCommandHandler(IDbContext dbContext, IMapper mapper, IServerSettingsStore settings) : base(dbContext, mapper)
         {
+            this.settings = settings;
         }
 
         public override async Task<AgentTokenIdentity?> Handle(ResolveAgentTokenCommand request, CancellationToken cancellationToken)
@@ -36,6 +39,9 @@ namespace NordvikManager.Application.Commands.Agent
             if (game == null)
                 return null;
             var me = game.PlayerOfUser(token.CentralUserId);
+            // The server owner's MCP settings: off (or GM-only, for a player), its tokens stop working.
+            if (McpAccess.RefusalFor(settings.Load().Mcp, game, me) != null)
+                return null;
             var actAs = game.DrivableBy(me).FirstOrDefault(p => p.Id == token.ActAsPlayerId);
             if (actAs == null)
                 return null;

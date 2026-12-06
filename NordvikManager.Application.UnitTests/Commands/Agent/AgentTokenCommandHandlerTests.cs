@@ -41,11 +41,11 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
                 new AddAgentPlayerCommand { GameId = game.Id, Player = Player(), Name = name, OwnerPlayerId = owner }, CancellationToken.None);
 
         private Task<CreatedAgentTokenDTO> Create(User user, Guid? actAs = null, string? name = null, int? days = null) =>
-            new CreateAgentTokenCommandHandler(Db, Mapper).Handle(
+            new CreateAgentTokenCommandHandler(Db, Mapper, ServerSettings).Handle(
                 new CreateAgentTokenCommand { User = user, GameId = game.Id, ActAsPlayerId = actAs, Name = name, ExpiresInDays = days }, CancellationToken.None);
 
         private Task<AgentTokenIdentity?> Resolve(string token) =>
-            new ResolveAgentTokenCommandHandler(Db, Mapper).Handle(new ResolveAgentTokenCommand { Token = token }, CancellationToken.None);
+            new ResolveAgentTokenCommandHandler(Db, Mapper, ServerSettings).Handle(new ResolveAgentTokenCommand { Token = token }, CancellationToken.None);
 
         private Task<List<AgentTokenDTO>> List(User user) =>
             new GetAgentTokensCommandHandler(Db, Mapper).Handle(new GetAgentTokensCommand { User = user, GameId = game.Id }, CancellationToken.None);
@@ -130,6 +130,54 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
             Db.SaveChanges();
 
             await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice));
+        }
+
+        [Fact]
+        public async Task Tokens_FollowTheServersMcpSwitch_AndWorkAgainOnceItIsOn()
+        {
+            var token = (await Create(gm)).Token;
+
+            ServerSettings.Update(s => s.Mcp.Enabled = false);
+            Assert.Null(await Resolve(token));
+            var refused = await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(gm));
+            Assert.Equal(McpAccess.Off, refused.Message);
+
+            ServerSettings.Update(s => s.Mcp.Enabled = true);
+            Assert.NotNull(await Resolve(token));
+        }
+
+        [Fact]
+        public async Task McpGmOnly_StopsPlayersTokens_TheGmsWork()
+        {
+            var asAlice = (await Create(alice)).Token;
+            var asGm = (await Create(gm)).Token;
+
+            ServerSettings.Update(s => s.Mcp.GmOnly = true);
+
+            Assert.Null(await Resolve(asAlice));
+            Assert.NotNull(await Resolve(asGm));
+            var refused = await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice));
+            Assert.Equal(McpAccess.GmOnly, refused.Message);
+            Assert.NotNull(await Create(gm));
+        }
+
+        [Fact]
+        public async Task McpAccess_SaysWhoMayConnect()
+        {
+            Task<McpAccessDTO> Access(User user) =>
+                new GetMcpAccessCommandHandler(Db, Mapper, ServerSettings).Handle(new GetMcpAccessCommand { User = user, GameId = game.Id }, CancellationToken.None);
+
+            Assert.True((await Access(alice)).Allowed);
+
+            ServerSettings.Update(s => s.Mcp.GmOnly = true);
+            var forAlice = await Access(alice);
+            Assert.False(forAlice.Allowed);
+            Assert.True(forAlice.GmOnly);
+            Assert.Equal(McpAccess.GmOnly, forAlice.Reason);
+            Assert.True((await Access(gm)).Allowed);
+
+            ServerSettings.Update(s => s.Mcp.Enabled = false);
+            Assert.Equal(McpAccess.Off, (await Access(gm)).Reason);
         }
 
         [Fact]

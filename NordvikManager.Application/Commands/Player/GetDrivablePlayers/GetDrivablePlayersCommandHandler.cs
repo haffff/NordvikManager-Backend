@@ -9,8 +9,11 @@ namespace NordvikManager.Application.Commands.Player.GetDrivablePlayers
 {
     internal class GetDrivablePlayersCommandHandler : HandlerBase<GetDrivablePlayersCommand, List<PlayerDTO>>
     {
-        public GetDrivablePlayersCommandHandler(IDbContext dbContext, IMapper mapper) : base(dbContext, mapper)
+        private readonly IServerSettingsStore settings;
+
+        public GetDrivablePlayersCommandHandler(IDbContext dbContext, IMapper mapper, IServerSettingsStore settings) : base(dbContext, mapper)
         {
+            this.settings = settings;
         }
 
         public override async Task<List<PlayerDTO>> Handle(GetDrivablePlayersCommand request, CancellationToken cancellationToken)
@@ -22,9 +25,14 @@ namespace NordvikManager.Application.Commands.Player.GetDrivablePlayers
             if (game == null)
                 return new List<PlayerDTO>();
 
+            // The server owner turned MCP off (or GM-only, for a player): no one to connect an AI as.
+            var me = game.Players.FirstOrDefault(p => p.Id == request.PlayerId);
+            if (McpAccess.RefusalFor(settings.Load().Mcp, game, me) != null)
+                return new List<PlayerDTO>();
+
             // AI players switched off: none to connect an AI as.
             var aiPlayers = (await AiSwitches.ReadAsync(dbContext, game.Id, cancellationToken)).AiPlayers;
-            return game.DrivableBy(game.Players.FirstOrDefault(p => p.Id == request.PlayerId))
+            return game.DrivableBy(me)
                 .Where(p => aiPlayers || !p.IsAgent)
                 .Select(p =>
                 {
