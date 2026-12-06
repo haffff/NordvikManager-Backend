@@ -14,16 +14,20 @@ namespace NordvikManager.Services.Agents.Tools
 {
     internal static class AgentMaps
     {
-        /// <summary>The map asked for, else the one the game shows now.</summary>
+        /// <summary>The map asked for, else the one the game shows now (its first battle map view's, as ActiveMap).</summary>
         public static async Task<Guid> ResolveAsync(AgentToolContext context, JsonElement args)
         {
             var mapId = AgentArgs.Guid(args, "mapId");
             if (mapId != null)
                 return mapId.Value;
-            var game = await context.Mediator.Send(new GetGameCommand { GameID = context.GameId, PlayerID = context.ActorId });
-            return game?.SelectedMap?.Id
+            return (await ViewsAsync(context)).FirstOrDefault()?.MapId
                 ?? throw new AgentToolException("No map is shown now: give \"mapId\" (get_game_overview lists them).");
         }
+
+        /// <summary>The battle map views the actor can see, each with the map it shows.</summary>
+        public static async Task<List<NordvikManager.Application.DataTransferObjects.Game.BattleMapDto>> ViewsAsync(AgentToolContext context) =>
+            (await context.Mediator.Send(new GetBattleMapsCommand { GameID = context.GameId, Player = context.Call.Actor }))?
+                .Where(v => v.MapId != null).ToList() ?? new();
 
         public const string MapIdDescription = "The map; default: the one the game shows now.";
     }

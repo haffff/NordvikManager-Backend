@@ -29,6 +29,9 @@ namespace NordvikManager.Services.Agents
         public Guid GameId => Call.GameId;
         public Guid ActorId => Call.Actor.Id ?? Guid.Empty;
 
+        /// <summary>What a handler answers when there was nothing to change.</summary>
+        public const string ResultNoChange = "NoChange";
+
         /// <summary>
         /// Runs a lobby command as the actor, exactly as if their client sent it, and turns the
         /// outcome into a result: a refusal (no permission, wrong arguments) is an error with its reason.
@@ -48,7 +51,8 @@ namespace NordvikManager.Services.Agents
                 throw new AgentToolException(string.IsNullOrWhiteSpace(reason) ? "The game refused this." : reason);
             }
             var result = processed.Result?.ToString();
-            if (result != null && result != WebSocketCommandNames.ResultOk && result != WebSocketCommandNames.ResultPass)
+            // "NoChange": the game already was as asked, which is no failure.
+            if (result != null && result != WebSocketCommandNames.ResultOk && result != WebSocketCommandNames.ResultPass && result != ResultNoChange)
                 throw new AgentToolException($"The game refused this: {result}.");
             return processed;
         }

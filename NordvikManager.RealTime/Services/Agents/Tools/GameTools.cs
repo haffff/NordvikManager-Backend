@@ -31,6 +31,8 @@ namespace NordvikManager.Services.Agents.Tools
             static bool RunsGame(NordvikManager.Application.DataTransferObjects.Game.PlayerDTO p) =>
                 p.IsOwner == true || (p.Permission is { } permission && permission != NordvikManager.Domain.Enums.Permission.NotSet && permission.HasFlag(NordvikManager.Domain.Enums.Permission.Edit));
             var meListed = players.FirstOrDefault(p => p.Id == me.Id);
+            // The views with the map each shows (GetGame lists them without it).
+            var views = await AgentMaps.ViewsAsync(context);
 
             return AgentToolResult.Json(new
             {
@@ -39,8 +41,8 @@ namespace NordvikManager.Services.Agents.Tools
                 you = new { id = me.Id, name = me.Name, isGm = meListed != null ? RunsGame(meListed) : me.IsOwner == true, isAgent = me.IsAgent },
                 players = players.Select(p => new { id = p.Id, name = p.Name, isGm = RunsGame(p) ? true : (bool?)null, isAgent = p.IsAgent ? true : (bool?)null }),
                 maps = game.Maps?.Select(m => new { id = m.Id, name = m.Name }),
-                currentMapId = game.SelectedMap?.Id,
-                battleMaps = game.BattleMaps?.Select(b => new { id = b.Id, name = b.Name, mapId = b.MapId }),
+                currentMapId = views.FirstOrDefault()?.MapId,
+                battleMaps = views.Select(b => new { id = b.Id, name = b.Name, mapId = b.MapId }),
             });
         }
     }

@@ -94,15 +94,18 @@ namespace NordvikManager.Tests.Agents
         }
 
         [Fact]
-        public async Task Mcp_ListsTheCatalogsTools_WithReadOnlyHints()
+        public async Task Mcp_ListsTheCatalogsTools_WithReadOnlyAndDestructiveHints()
         {
             await using var client = await Connect();
 
             var tools = await client.ListToolsAsync();
 
-            Assert.Equal(new[] { "read_it", "send_it" }, tools.Select(t => t.Name).OrderBy(n => n));
+            Assert.Equal(new[] { "drop_it", "read_it", "send_it" }, tools.Select(t => t.Name).OrderBy(n => n));
             Assert.True(tools.Single(t => t.Name == "read_it").ProtocolTool.Annotations?.ReadOnlyHint);
             Assert.False(tools.Single(t => t.Name == "send_it").ProtocolTool.Annotations?.ReadOnlyHint);
+            // Clients ask the user before a destructive tool runs.
+            Assert.True(tools.Single(t => t.Name == "drop_it").ProtocolTool.Annotations?.DestructiveHint);
+            Assert.False(tools.Single(t => t.Name == "send_it").ProtocolTool.Annotations?.DestructiveHint);
             Assert.Equal("object", tools.Single(t => t.Name == "send_it").JsonSchema.GetProperty("type").GetString());
         }
 
@@ -169,7 +172,7 @@ namespace NordvikManager.Tests.Agents
         {
             public List<(string Tool, AgentCall Call, JsonElement Args)> Calls { get; } = new();
 
-            public IReadOnlyList<IAgentTool> Tools { get; } = new IAgentTool[] { new FakeTool("read_it", true), new FakeTool("send_it", false) };
+            public IReadOnlyList<IAgentTool> Tools { get; } = new IAgentTool[] { new FakeTool("read_it", true), new FakeTool("send_it", false), new FakeTool("drop_it", false) { Destructive = true } };
 
             public Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default)
             {
@@ -187,6 +190,7 @@ namespace NordvikManager.Tests.Agents
             public string Description => "A test tool.";
             public JsonObject InputSchema => AgentArgs.Schema(("text", "string", "Text.", false));
             public bool ReadOnly { get; }
+            public bool Destructive { get; init; }
             public Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args) => throw new NotSupportedException();
         }
     }

@@ -18,8 +18,9 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "list_actions";
         public string Description =>
             "The game's actions (automations from addons or the GM: attacks, checks, spells...) that are switched on, " +
-            "with what they do. Run one with run_action by its \"call\" name.";
-        public JsonObject InputSchema => AgentArgs.Schema();
+            "with what they do. Run one with run_action by its \"call\" name; change one (GM) by its id.";
+        public JsonObject InputSchema => AgentArgs.Schema(
+            ("includeOff", "boolean", "Also the actions that are switched off (GMs edit those too).", false));
         public bool ReadOnly => true;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
@@ -34,11 +35,14 @@ namespace NordvikManager.Services.Agents.Tools
             if (response != CommandResponse.Ok || actions == null)
                 throw new AgentToolException("The actions can't be listed now.");
 
+            var includeOff = AgentArgs.Bool(args, "includeOff");
             return AgentToolResult.Json(actions
-                .Where(a => a.IsEnabled || a.Hook == Hook.None)
+                .Where(a => includeOff || a.IsEnabled || a.Hook == Hook.None)
                 .Select(a => new
                 {
+                    id = a.Id,
                     call = string.IsNullOrEmpty(a.Prefix) ? a.Name : $"{a.Prefix}/{a.Name}",
+                    off = a.IsEnabled ? (bool?)null : true,
                     description = AgentJson.Clip(a.Description, 300),
                     runsOn = a.Hook == Hook.None ? null : a.Hook.ToString(),
                 }));
@@ -105,7 +109,7 @@ namespace NordvikManager.Services.Agents.Tools
 
         public CreateActionTool(IEnumerable<NordvikManager.Services.Implementations.ActionSteps.IActionStepDefinition> steps)
         {
-            _stepTypes = steps.Select(s => s.Value).ToHashSet(StringComparer.Ordinal);
+            _stepTypes = StepTypes(steps);
         }
 
         public string Name => "create_action";
@@ -145,12 +149,9 @@ namespace NordvikManager.Services.Agents.Tools
             if (prefix.Contains('/'))
                 throw new AgentToolException("\"prefix\" can't contain \"/\".");
 
-            if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+            if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("content", out var content))
                 throw new AgentToolException("\"content\" must be the list of steps.");
-            var unknown = new SortedSet<string>(StringComparer.Ordinal);
-            CollectUnknownSteps(content, unknown);
-            if (unknown.Count > 0)
-                throw new AgentToolException($"Unknown step type(s): {string.Join(", ", unknown)}. Use only the steps in {GuideUrl} (section 5), with their exact casing.");
+            ValidateContent(content, _stepTypes);
 
             var processed = await context.RunCommandAsync(WebSocketCommandNames.ActionAdd, new JObject
             {
@@ -173,21 +174,40 @@ namespace NordvikManager.Services.Agents.Tools
             });
         }
 
+        /// <summary>At most this much JSON in an action's steps.</summary>
+        public const int MaxContentLength = 100_000;
+
+        /// <summary>A list of known steps, not too long: else an error for the model naming what's wrong.</summary>
+        internal static void ValidateContent(JsonElement content, ISet<string> stepTypes)
+        {
+            if (content.ValueKind != JsonValueKind.Array)
+                throw new AgentToolException("\"content\" must be the list of steps.");
+            if (content.GetRawText().Length > MaxContentLength)
+                throw new AgentToolException($"\"content\" is too long: at most {MaxContentLength / 1000} KB of JSON. Split it into several actions.");
+            var unknown = new SortedSet<string>(StringComparer.Ordinal);
+            CollectUnknownSteps(content, unknown, stepTypes);
+            if (unknown.Count > 0)
+                throw new AgentToolException($"Unknown step type(s): {string.Join(", ", unknown)}. Use only the steps in {GuideUrl} (section 5), with their exact casing.");
+        }
+
+        internal static HashSet<string> StepTypes(IEnumerable<NordvikManager.Services.Implementations.ActionSteps.IActionStepDefinition> steps) =>
+            steps.Select(s => s.Value).ToHashSet(StringComparer.Ordinal);
+
         /// <summary>Every { "Type": ..., "Data": ... } object, at any depth (blocks hold steps), must be a known step.</summary>
-        private void CollectUnknownSteps(JsonElement element, ISet<string> unknown)
+        private static void CollectUnknownSteps(JsonElement element, ISet<string> unknown, ISet<string> stepTypes)
         {
             switch (element.ValueKind)
             {
                 case JsonValueKind.Array:
                     foreach (var item in element.EnumerateArray())
-                        CollectUnknownSteps(item, unknown);
+                        CollectUnknownSteps(item, unknown, stepTypes);
                     break;
                 case JsonValueKind.Object:
                     if (element.TryGetProperty("Type", out var type) && type.ValueKind == JsonValueKind.String
-                        && element.TryGetProperty("Data", out _) && !_stepTypes.Contains(type.GetString()!))
+                        && element.TryGetProperty("Data", out _) && !stepTypes.Contains(type.GetString()!))
                         unknown.Add(type.GetString()!);
                     foreach (var property in element.EnumerateObject())
-                        CollectUnknownSteps(property.Value, unknown);
+                        CollectUnknownSteps(property.Value, unknown, stepTypes);
                     break;
             }
         }
