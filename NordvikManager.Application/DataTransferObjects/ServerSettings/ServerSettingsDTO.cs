@@ -18,6 +18,16 @@ namespace NordvikManager.Application.DataTransferObjects.ServerSettings
         public UploadLimitsDTO UploadLimits { get; set; } = new();
 
         public AssistantServerSettingsDTO Assistant { get; set; } = new();
+
+        public McpServerSettingsDTO Mcp { get; set; } = new();
+    }
+
+    /// <summary>Who may connect their own AI app to games here (see McpServerSettings).</summary>
+    public class McpServerSettingsDTO
+    {
+        public bool Enabled { get; set; }
+
+        public bool GmOnly { get; set; }
     }
 
     /// <summary>The in-game assistant's AI provider; the key itself is never sent back.</summary>

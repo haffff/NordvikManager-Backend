@@ -4,6 +4,10 @@
   "protocol": 2,
   "unavailable": [
     {
+      "path": "api/Agent/access",
+      "reason": "Connecting your own AI app (Claude, Copilot, Cursor) needs the MCP endpoint of a GM server; a browser can't take connections from other apps."
+    },
+    {
       "path": "api/Agent/connection",
       "reason": "Connecting your own AI app (Claude, Copilot, Cursor) needs the MCP endpoint of a GM server; a browser can't take connections from other apps."
     },

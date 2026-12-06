@@ -56,6 +56,11 @@ namespace NordvikManager.Controllers
         public Task<IActionResult> SetAssistant([FromBody] SetAssistantServerSettingsCommand command) =>
             AsLocalAdmin(async () => Ok(await _mediator.Send(command)));
 
+        /// <summary>Who may connect their own AI app to games here over MCP: on or off, and GMs only.</summary>
+        [HttpPut("mcp")]
+        public Task<IActionResult> SetMcp([FromBody] SetMcpServerSettingsCommand command) =>
+            AsLocalAdmin(async () => Ok(await _mediator.Send(command)));
+
         /// <summary>Asks the saved provider for a one-word answer, to check the address, model and key.</summary>
         [HttpPost("assistant/test")]
         public Task<IActionResult> TestAssistant() =>

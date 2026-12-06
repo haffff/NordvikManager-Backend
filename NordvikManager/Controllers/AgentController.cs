@@ -36,6 +36,11 @@ namespace NordvikManager.Controllers
         public IActionResult Connection([FromServices] NordvikManager.Api.IMcpConnection mcp)
             => endpoints.Connection(mcp).ToActionResult();
 
+        [HttpGet("access")]
+        [Authorize]
+        public async Task<IActionResult> Access(Guid gameId)
+            => (await endpoints.Access(CurrentUser, gameId)).ToActionResult();
+
         [HttpGet("tokens")]
         [Authorize]
         public async Task<IActionResult> Tokens(Guid gameId)

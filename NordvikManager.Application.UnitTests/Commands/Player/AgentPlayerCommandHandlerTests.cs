@@ -41,7 +41,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Player
                 new AddAgentPlayerCommand { GameId = game.Id, Player = by, Name = name, OwnerPlayerId = owner }, CancellationToken.None);
 
         private Task<List<PlayerDTO>> Drivable(Guid playerId) =>
-            new GetDrivablePlayersCommandHandler(Db, Mapper).Handle(
+            new GetDrivablePlayersCommandHandler(Db, Mapper, ServerSettings).Handle(
                 new GetDrivablePlayersCommand { GameId = game.Id, PlayerId = playerId }, CancellationToken.None);
 
         [Fact]
@@ -82,6 +82,19 @@ namespace NordvikManager.Application.UnitTests.Commands.Player
 
             await Assert.ThrowsAsync<WrongArgumentsException>(() => Add(Gm(), "Echo", owner: narrator.Id));
             await Assert.ThrowsAsync<WrongArgumentsException>(() => Add(Gm(), "Ghost", owner: Guid.NewGuid()));
+        }
+
+        [Fact]
+        public async Task Drivable_FollowsTheServersMcpSettings()
+        {
+            await Add(Gm(), "Familiar", owner: aliceId);
+
+            ServerSettings.Update(s => s.Mcp.GmOnly = true);
+            Assert.Empty(await Drivable(aliceId));
+            Assert.NotEmpty(await Drivable(PlayerId));
+
+            ServerSettings.Update(s => s.Mcp.Enabled = false);
+            Assert.Empty(await Drivable(PlayerId));
         }
 
         [Fact]

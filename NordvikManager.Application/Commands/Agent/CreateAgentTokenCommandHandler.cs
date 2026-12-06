@@ -11,8 +11,11 @@ namespace NordvikManager.Application.Commands.Agent
 {
     internal class CreateAgentTokenCommandHandler : HandlerBase<CreateAgentTokenCommand, CreatedAgentTokenDTO>
     {
-        public CreateAgentTokenCommandHandler(IDbContext dbContext, IMapper mapper) : base(dbContext, mapper)
+        private readonly IServerSettingsStore settings;
+
+        public CreateAgentTokenCommandHandler(IDbContext dbContext, IMapper mapper, IServerSettingsStore settings) : base(dbContext, mapper)
         {
+            this.settings = settings;
         }
 
         public override async Task<CreatedAgentTokenDTO> Handle(CreateAgentTokenCommand request, CancellationToken cancellationToken)
@@ -24,6 +27,8 @@ namespace NordvikManager.Application.Commands.Agent
                 ?? throw new ResourceNotFoundException("Game not found.");
             var me = game.PlayerOfUser(request.User?.Id)
                 ?? throw new PermissionException(Permission.Read);
+            if (McpAccess.RefusalFor(settings.Load().Mcp, game, me) is { } refused)
+                throw WrongArgumentsException.Because(refused);
 
             var actAs = game.DrivableBy(me).FirstOrDefault(p => p.Id == (request.ActAsPlayerId ?? me.Id))
                 ?? throw WrongArgumentsException.Because("You can't connect an AI as that player.");

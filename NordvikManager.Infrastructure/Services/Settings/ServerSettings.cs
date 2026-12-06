@@ -18,6 +18,21 @@ namespace NordvikManager.Infrastructure.Services.Settings
         public UploadLimitSettings Uploads { get; set; } = new();
 
         public AssistantServerSettings Assistant { get; set; } = new();
+
+        public McpServerSettings Mcp { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Users' own AI apps (Claude, Copilot, Cursor) connecting to games here over the MCP endpoint
+    /// (/mcp, agent tokens): the server owner's say, above each game's AI switches.
+    /// </summary>
+    public class McpServerSettings
+    {
+        /// <summary>Off: no AI app connects to any game here; tokens made before stop working, and work again once it's on.</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>Only those who run a game (owner, co-GMs) connect AI apps to it; other players' tokens stop working.</summary>
+        public bool GmOnly { get; set; }
     }
 
     /// <summary>
