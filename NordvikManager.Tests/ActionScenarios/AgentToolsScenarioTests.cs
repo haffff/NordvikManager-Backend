@@ -106,6 +106,10 @@ namespace NordvikManager.Tests.ActionScenarios
                     new PermissionModel { Id = Guid.NewGuid(), ModelID = gameId, PlayerID = gm.Id.Value, Permission = Permission.All },
                     new PermissionModel { Id = Guid.NewGuid(), ModelID = gameId, PlayerID = systemId, Permission = Permission.All },
                     new PermissionModel { Id = Guid.NewGuid(), ModelID = gameId, PlayerID = player.Id.Value, Permission = Permission.Read });
+                // AI is opt-in per game (Settings → Game → AI): on here; AgentToolsScenarioTests.Switches.cs turns it off.
+                db.AddRange(
+                    new PropertyModel { Id = Guid.NewGuid(), ParentID = gameId, Name = NordvikManager.Application.Commands.Agent.AiSwitches.LlmsProperty, Value = "true", EntityName = "GameModel" },
+                    new PropertyModel { Id = Guid.NewGuid(), ParentID = gameId, Name = NordvikManager.Application.Commands.Agent.AiSwitches.AiPlayersProperty, Value = "true", EntityName = "GameModel" });
                 db.SaveChanges();
             }
 

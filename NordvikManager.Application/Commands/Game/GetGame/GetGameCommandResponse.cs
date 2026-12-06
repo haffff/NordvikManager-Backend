@@ -27,6 +27,10 @@ namespace NordvikManager.Application.Commands.BattleMap.GetGame
         public bool DisallowPlayerLayouts { get; set; }
         public bool SaveLayoutOnExit { get; set; }
 
+        /// <summary>The game's AI switches (AiSwitches): any AI at all, and AI players.</summary>
+        public bool EnableLlms { get; set; }
+        public bool EnableAiPlayers { get; set; }
+
         /// <summary>The caller runs this server (may link its files).</summary>
         public bool IsLocalAdmin { get; set; }
     }

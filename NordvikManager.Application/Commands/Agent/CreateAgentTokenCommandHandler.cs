@@ -27,6 +27,9 @@ namespace NordvikManager.Application.Commands.Agent
 
             var actAs = game.DrivableBy(me).FirstOrDefault(p => p.Id == (request.ActAsPlayerId ?? me.Id))
                 ?? throw WrongArgumentsException.Because("You can't connect an AI as that player.");
+            var switches = await AiSwitches.ReadAsync(dbContext, game.Id, cancellationToken);
+            if (switches.RefusalFor(actAs.IsAgent) is { } off)
+                throw WrongArgumentsException.Because(off);
 
             var name = (request.Name ?? string.Empty).Trim();
             if (name.Length == 0)

@@ -10,6 +10,7 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Linq;
+using NordvikManager.Application.Commands.Agent;
 using NordvikManager.Application.Commands.Assistant;
 using NordvikManager.Application.Commands.Player.GetGamePlayers;
 using NordvikManager.Application.DataTransferObjects.Game;
@@ -184,6 +185,12 @@ namespace NordvikManager.Services.Agents
             }
             if (config == null)
                 return No("The AI assistant isn't set up on this server: its owner sets an AI provider in Application Settings → AI assistant.");
+            // The game's AI switches come first: off, there is no assistant at all.
+            AiSwitchesDTO switches;
+            using (var scope = scopeFactory.CreateScope())
+                switches = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new GetAiSwitchesCommand { GameId = gameId });
+            if (switches.RefusalFor(false) is { } llmsOff)
+                return No(llmsOff);
             if (!config.Enabled)
                 return No("The AI assistant is off in this game; a GM can switch it on (Settings → AI assistant).");
 
@@ -198,6 +205,8 @@ namespace NordvikManager.Services.Agents
                 actor = players.FirstOrDefault(p => p.Id == actAs && p.IsAgent)!;
                 if (actor == null)
                     return No("The AI player the assistant speaks as is gone; a GM can choose another (Settings → AI assistant).");
+                if (switches.RefusalFor(true) is { } aiPlayersOff)
+                    return No(aiPlayersOff);
             }
 
             var key = (gameId, askerId);

@@ -1,0 +1,98 @@
+using NordvikManager.Application.Commands.Agent;
+using NordvikManager.Data.Contexts;
+using NordvikManager.Domain.Entities.BattleMap;
+using NordvikManager.Infrastructure.Interfaces;
+using NordvikManager.WebSockets;
+using NordvikManager.WebSockets.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace NordvikManager.Tests.ActionScenarios
+{
+    // The game's AI switches (Settings → Game → AI): "Enable LLMs" for any AI at all, "Enable
+    // AI players" for agent players. Both off unless a GM turns them on.
+    public partial class AgentToolsScenarioTests
+    {
+        private void SwitchAi(bool llms, bool aiPlayers)
+        {
+            using var scope = services.CreateScope();
+            var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+            db.Set<PropertyModel>().Single(p => p.ParentID == gameId && p.Name == AiSwitches.LlmsProperty).Value = llms ? "true" : "false";
+            db.Set<PropertyModel>().Single(p => p.ParentID == gameId && p.Name == AiSwitches.AiPlayersProperty).Value = aiPlayers ? "true" : "false";
+            db.SaveChanges();
+        }
+
+        [Fact]
+        public async Task LlmsOff_NoToolRuns_NotEvenAReadingOne()
+        {
+            SwitchAi(llms: false, aiPlayers: true);
+
+            var read = await Run(gm, "get_game_overview");
+            var write = await Run(gm, "send_chat", new { text = "hello" });
+
+            Assert.True(read.IsError);
+            Assert.Contains("AI is switched off", read.Text);
+            Assert.True(write.IsError);
+            Assert.Empty(StoredMessages());
+        }
+
+        [Fact]
+        public async Task LlmsOff_TheAssistantIsRefused_WhateverItsOwnSettings()
+        {
+            ProviderSet();
+            GameSettings();
+            SwitchAi(llms: false, aiPlayers: true);
+
+            var refused = await Ask(player, "/ai hello");
+
+            Assert.Contains("AI is switched off", refused.Data!.ToString());
+            Assert.DoesNotContain(StoredMessages(), m => m.ViaAgent);
+        }
+
+        [Fact]
+        public async Task AiPlayersOff_TheyCantBeAdded_NorAct_ButPlayersAisStillCan()
+        {
+            var narrator = await AddAgent(gm, "Narrator");
+            SwitchAi(llms: true, aiPlayers: false);
+
+            var added = await lobby.HandleCommand(gm, new WebSocketCommand
+            {
+                Command = WebSocketCommandNames.AgentPlayerAdd,
+                Data = new JObject { ["name"] = "Familiar" },
+            });
+            Assert.NotEqual(WebSocketCommandNames.ResultOk, added.Result);
+
+            var asNarrator = await Run(narrator, "send_chat", new { text = "The door creaks." });
+            Assert.True(asNarrator.IsError);
+            Assert.Contains("AI players are switched off", asNarrator.Text);
+
+            Assert.False((await Run(player, "send_chat", new { text = "I look around." })).IsError);
+        }
+
+        [Fact]
+        public async Task AiPlayersOff_TheAssistantWontSpeakAsOne()
+        {
+            ProviderSet();
+            var narrator = await AddAgent(gm, "Narrator");
+            GameSettings(actAs: narrator.Id);
+            SwitchAi(llms: true, aiPlayers: false);
+
+            var refused = await Ask(player, "/ai who are you?");
+
+            Assert.Contains("AI players are switched off", refused.Data!.ToString());
+        }
+
+        [Fact]
+        public async Task TheSwitches_AreNeverSetByAnAi()
+        {
+            var result = await Run(gm, "set_property", new { parentId = "game", name = AiSwitches.AiPlayersProperty, value = "false" });
+
+            Assert.True(result.IsError);
+            Assert.Contains("only a GM changes it", result.Text);
+        }
+    }
+}
