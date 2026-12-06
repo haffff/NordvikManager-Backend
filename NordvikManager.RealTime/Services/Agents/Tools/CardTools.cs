@@ -48,6 +48,7 @@ namespace NordvikManager.Services.Agents.Tools
         public const int MaxProperties = 50;
 
         public string Name => "create_card";
+        public bool ChangesGame => true;
         public string Description =>
             "Makes a card (a character sheet, monster, item, note...), usually from a template (list_templates), and sets " +
             "its properties, e.g. {\"hp\": \"12\"}. Give ownerPlayerId to make it a player's own (they can see and edit it). " +
@@ -99,6 +100,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class UpdateCardTool : IAgentTool
     {
         public string Name => "update_card";
+        public bool ChangesGame => true;
         public string Description =>
             "Renames a card or changes its description. Only what you give changes; set its values with set_property. " +
             "Needs Edit on the card.";
@@ -131,6 +133,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeleteCardTool : IAgentTool
     {
         public string Name => "delete_card";
+        public bool ChangesGame => true;
         public string Description =>
             "Deletes a card (a character sheet, item, note...) with its properties, for everyone. Needs Remove on the card. " +
             "Ask first unless the user clearly asked for it.";
@@ -149,6 +152,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeletePropertyTool : IAgentTool
     {
         public string Name => "delete_property";
+        public bool ChangesGame => true;
         public string Description =>
             "Removes a property from an entity (an element, a card, a map, or \"game\"). Needs Edit on the entity. " +
             "Ask first unless the user clearly asked for it.";
@@ -162,6 +166,7 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var parentId = AgentProperties.Parent(context, args);
             var name = AgentArgs.RequiredString(args, "name").Trim();
+            AgentProperties.RefuseSwitch(context, parentId, name);
             var existing = await AgentProperties.FindAsync(context, parentId, name)
                 ?? throw new AgentToolException($"There is no property \"{name}\" there (or you can't see it).");
             if (existing.IsProtected)

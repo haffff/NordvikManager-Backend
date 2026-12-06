@@ -17,12 +17,13 @@ namespace NordvikManager.Tests.ActionScenarios
     // AI players" for agent players. Both off unless a GM turns them on.
     public partial class AgentToolsScenarioTests
     {
-        private void SwitchAi(bool llms, bool aiPlayers)
+        private void SwitchAi(bool llms, bool aiPlayers, bool gameChanges = true)
         {
             using var scope = services.CreateScope();
             var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
             db.Set<PropertyModel>().Single(p => p.ParentID == gameId && p.Name == AiSwitches.LlmsProperty).Value = llms ? "true" : "false";
             db.Set<PropertyModel>().Single(p => p.ParentID == gameId && p.Name == AiSwitches.AiPlayersProperty).Value = aiPlayers ? "true" : "false";
+            db.Set<PropertyModel>().Single(p => p.ParentID == gameId && p.Name == AiSwitches.GameChangesProperty).Value = gameChanges ? "true" : "false";
             db.SaveChanges();
         }
 
@@ -84,6 +85,47 @@ namespace NordvikManager.Tests.ActionScenarios
             var refused = await Ask(player, "/ai who are you?");
 
             Assert.Contains("AI players are switched off", refused.Data!.ToString());
+        }
+
+        [Fact]
+        public async Task GameChangesOff_TheAiOnlyPlays()
+        {
+            var (mapId, _) = await ShownMap();
+            SwitchAi(llms: true, aiPlayers: true, gameChanges: false);
+
+            var refused = await Run(gm, "create_map", new { name = "Another" });
+            Assert.True(refused.IsError);
+            Assert.Contains("may not change this game", refused.Text);
+            Assert.True((await Run(gm, "create_layout", new { name = "X", preset = "combat" })).IsError);
+
+            Assert.False((await Run(gm, "send_chat", new { text = "Roll!" })).IsError);
+            Assert.False((await Run(gm, "roll", new { dice = "1d20" })).IsError);
+            Assert.False((await Run(gm, "list_elements", new { mapId })).IsError);
+            Assert.False((await Run(gm, "set_property", new { parentId = "game", name = "weather", value = "rain" })).IsError);
+        }
+
+        [Fact]
+        public void GameChanging_Tools_AreTheBuildingOnes()
+        {
+            var changing = services.GetServices<NordvikManager.Services.Agents.IAgentTool>().Where(t => t.ChangesGame).Select(t => t.Name).OrderBy(n => n);
+
+            Assert.Equal(new[]
+            {
+                "add_to_turn_order", "apply_layout", "create_action", "create_battle_map", "create_card", "create_layout", "create_map",
+                "create_token", "delete_action", "delete_card", "delete_element", "delete_layout", "delete_property", "enable_action",
+                "remove_from_turn_order", "reset_turn_order", "set_default_layout", "set_initiative", "show_map", "sort_turn_order",
+                "update_action", "update_card", "update_element", "update_game_settings", "update_map",
+            }, changing);
+            Assert.All(services.GetServices<NordvikManager.Services.Agents.IAgentTool>().Where(t => t.ChangesGame), t => Assert.False(t.ReadOnly));
+        }
+
+        [Fact]
+        public async Task TheSwitches_AreNeverDeletedByAnAi()
+        {
+            var result = await Run(gm, "delete_property", new { parentId = "game", name = AiSwitches.GameChangesProperty });
+
+            Assert.True(result.IsError);
+            Assert.Contains("only a GM changes it", result.Text);
         }
 
         [Fact]

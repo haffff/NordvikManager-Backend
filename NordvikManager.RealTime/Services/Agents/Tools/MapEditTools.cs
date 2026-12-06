@@ -58,6 +58,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateMapTool : IAgentTool
     {
         public string Name => "create_map";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only (Edit on the game). Adds a map (a scene: background, tokens, grid), with its name and grid. " +
             "Nobody sees it until it's shown (show_map). Returns its id.";
@@ -80,6 +81,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class UpdateMapTool : IAgentTool
     {
         public string Name => "update_map";
+        public bool ChangesGame => true;
         public string Description =>
             "Renames a map or changes its grid or size. Only what you give changes. Needs Edit on the map.";
         public JsonObject InputSchema
@@ -106,6 +108,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateBattleMapTool : IAgentTool
     {
         public string Name => "create_battle_map";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Adds a battle map: a view (a Battlemap panel in layouts) that shows one map at a time. Most games " +
             "need only one; switch what it shows with show_map. Returns its id.";
@@ -126,6 +129,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class ShowMapTool : IAgentTool
     {
         public string Name => "show_map";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Shows a map to everyone: the battle map view (default: the game's first) switches to it.";
         public JsonObject InputSchema => AgentArgs.Schema(

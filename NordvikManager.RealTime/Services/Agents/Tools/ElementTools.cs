@@ -15,6 +15,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateTokenTool : IAgentTool
     {
         public string Name => "create_token";
+        public bool ChangesGame => true;
         public string Description =>
             "Places a token on a map, at left/top in map pixels (one grid square is the map's gridSize): from a card " +
             "(a character or monster sheet with a token; its picture, size and name come from the card), or from a " +
@@ -83,6 +84,7 @@ namespace NordvikManager.Services.Agents.Tools
         };
 
         public string Name => "update_element";
+        public bool ChangesGame => true;
         public string Description =>
             "Changes an element on a map (a token, shape, image or text): position, rotation, size, visibility, layer, " +
             "or its text. Only what you give changes. Use move_element for a plain move. Needs Control on the element.";
@@ -140,6 +142,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeleteElementTool : IAgentTool
     {
         public string Name => "delete_element";
+        public bool ChangesGame => true;
         public string Description =>
             "Removes an element (a token, shape, image or text) from its map, for everyone. Needs Remove on the element. " +
             "Ask first unless the user clearly asked for it.";

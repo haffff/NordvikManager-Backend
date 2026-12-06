@@ -113,6 +113,7 @@ namespace NordvikManager.Services.Agents.Tools
         }
 
         public string Name => "create_action";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Adds an action (a list of steps the GM's server runs: roll dice, ask a player to pick tokens, " +
             "change properties, post to chat...) to the game. Write it exactly as the guide for AI assistants says: " +

@@ -58,6 +58,8 @@ namespace NordvikManager.Services.Agents
             var switches = await mediator.Send(new NordvikManager.Application.Commands.Agent.GetAiSwitchesCommand { GameId = call.GameId }, cancellationToken);
             if (switches.RefusalFor(call.Actor.IsAgent) is { } off)
                 return AgentToolResult.Error(off);
+            if (tool.ChangesGame && !switches.GameChanges)
+                return AgentToolResult.Error(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
             var context = new AgentToolContext(call, mediator, lobby);
 
             AgentToolResult result;

@@ -153,7 +153,7 @@ namespace NordvikManager.Tests.ActionScenarios
             await Refused(player, "update_game_settings", new { baseDistanceUnit = "m" });
             await Refused(gm, "update_game_settings", new { color = "red" });
             await Refused(gm, "update_game_settings", new { useSquaredSystem = "maybe" });
-            Assert.Empty(StoredProperties(gameId));
+            Assert.DoesNotContain(StoredProperties(gameId), p => p.Name is "baseDistanceUnit" or "color" or "useSquaredSystem");
         }
 
         [Fact]

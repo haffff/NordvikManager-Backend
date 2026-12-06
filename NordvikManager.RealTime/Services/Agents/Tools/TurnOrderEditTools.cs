@@ -48,6 +48,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class AddToTurnOrderTool : IAgentTool
     {
         public string Name => "add_to_turn_order";
+        public bool ChangesGame => true;
         public string Description =>
             "Adds entries to a map's turn order (initiative): tokens by elementId (list_elements; their name comes along) " +
             "and/or named entries without a token (e.g. \"Lair action\"), with their initiative if known. hidden: only the GM " +
@@ -111,6 +112,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SetInitiativeTool : IAgentTool
     {
         public string Name => "set_initiative";
+        public bool ChangesGame => true;
         public string Description =>
             "Sets the initiative of a turn order entry (by entryId from get_turn_order, or the token's elementId), and " +
             "optionally renames or hides it. sort: re-sort the order afterwards. Needs the right to edit the order.";
@@ -146,6 +148,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class RemoveFromTurnOrderTool : IAgentTool
     {
         public string Name => "remove_from_turn_order";
+        public bool ChangesGame => true;
         public string Description =>
             "Removes entries from a map's turn order, by entryIds (get_turn_order) and/or the tokens' elementIds. " +
             "Needs the right to edit the order.";
@@ -179,6 +182,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SortTurnOrderTool : IAgentTool
     {
         public string Name => "sort_turn_order";
+        public bool ChangesGame => true;
         public string Description => "Sorts a map's turn order by initiative, highest first. Needs the right to edit the order.";
         public JsonObject InputSchema => AgentTurnOrder.MapSchema(AgentArgs.Schema());
         public bool ReadOnly => false;
@@ -194,6 +198,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class ResetTurnOrderTool : IAgentTool
     {
         public string Name => "reset_turn_order";
+        public bool ChangesGame => true;
         public string Description =>
             "Starts a map's turn order over at round 1; clear: true also removes every entry (end of the fight). " +
             "Needs the right to edit the order. Ask first unless the user clearly asked for it.";

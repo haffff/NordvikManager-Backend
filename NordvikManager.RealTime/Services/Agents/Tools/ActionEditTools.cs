@@ -47,6 +47,7 @@ namespace NordvikManager.Services.Agents.Tools
         }
 
         public string Name => "update_action";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Changes an action: its name, description, hook or steps (written as " + CreateActionTool.GuideUrl +
             " says). Only what you give changes. Its id comes from list_actions or create_action.";
@@ -103,6 +104,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class EnableActionTool : IAgentTool
     {
         public string Name => "enable_action";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Switches an action on or off. An action with a hook runs by itself only while it's on, so only switch " +
             "one on when the user asked for it.";
@@ -130,6 +132,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeleteActionTool : IAgentTool
     {
         public string Name => "delete_action";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only (Remove on the action). Deletes an action. Ask first unless the user clearly asked for it.";
         public JsonObject InputSchema => AgentArgs.Schema(("actionId", "string", "The action's id.", true));

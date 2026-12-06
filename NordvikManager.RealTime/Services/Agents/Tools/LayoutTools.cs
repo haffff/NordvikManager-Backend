@@ -48,6 +48,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateLayoutTool : IAgentTool
     {
         public string Name => "create_layout";
+        public bool ChangesGame => true;
         public string Description =>
             "Saves a layout (an arrangement of panels) from a preset (\"combat\", \"exploration\", \"roleplay\") or a spec: " +
             "a tree of {\"split\": \"columns\"|\"rows\", \"items\": [...]} whose leaves are {\"panels\": [\"map\"], \"size\": 65} " +
@@ -134,6 +135,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class ApplyLayoutTool : IAgentTool
     {
         public string Name => "apply_layout";
+        public bool ChangesGame => true;
         public string Description =>
             "GM only. Switches everyone in the game (you too) to a layout now; it's shared with the players so they can load it.";
         public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts, create_layout).", true));
@@ -151,6 +153,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SetDefaultLayoutTool : IAgentTool
     {
         public string Name => "set_default_layout";
+        public bool ChangesGame => true;
         public string Description => "Makes a layout the one new players get (the game's default). Needs Edit on the layout.";
         public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts).", true));
         public bool ReadOnly => false;
@@ -171,6 +174,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeleteLayoutTool : IAgentTool
     {
         public string Name => "delete_layout";
+        public bool ChangesGame => true;
         public string Description => "Deletes a layout. Needs Remove on it. Ask first unless the user clearly asked for it.";
         public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts).", true));
         public bool ReadOnly => false;
