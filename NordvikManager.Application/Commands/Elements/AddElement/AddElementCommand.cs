@@ -7,6 +7,12 @@ namespace NordvikManager.Application.Commands.Elements
 {
     public class AddElementCommand : GenericAddCommand<ElementDTO>
     {
+        /// <summary>
+        /// Only the GMs see it: everyone else gets no Read, so the element never reaches a
+        /// player (map loads and broadcasts skip it) until it's shared. Ignored unless the
+        /// player runs the game.
+        /// </summary>
+        public bool GmOnly { get; set; }
     }
 }
 

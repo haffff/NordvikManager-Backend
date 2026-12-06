@@ -11,6 +11,7 @@ using NordvikManager.Domain.Enums;
 using NordvikManager.Extensions;
 using NordvikManager.WebSockets.Core;
 using MediatR;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -159,7 +160,11 @@ namespace NordvikManager.WebSockets.Handlers
             dto.Properties = new List<PropertyDTO>();
 
             var dtoID = dto.Id ?? default;
-            AddElementCommand addElement = new AddElementCommand() { Dto = dto, Player = player, GameID = parsedMsg.GameId ?? default };
+            AddElementCommand addElement = new AddElementCommand()
+            {
+                Dto = dto, Player = player, GameID = parsedMsg.GameId ?? default,
+                GmOnly = parsedMsg.Data["gmOnly"]?.Type == JTokenType.Boolean && (bool)parsedMsg.Data["gmOnly"],
+            };
             (var resultState, var resultID) = await mediator.Send(addElement);
 
             if (props != null && props.Any())
