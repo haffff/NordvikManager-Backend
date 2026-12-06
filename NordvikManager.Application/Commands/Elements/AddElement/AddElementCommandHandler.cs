@@ -30,6 +30,14 @@ namespace NordvikManager.Application.Commands.Elements
             return true;
         }
 
+        public override void SetPermissions(GameModel game, ElementModel model, AddElementCommand request)
+        {
+            base.SetPermissions(game, model, request);
+            // GM only: the "everyone" row says None; the GMs keep theirs (co-GMs through the owner's).
+            if (request.GmOnly && game.IsRunBy(request.Player.Id ?? Guid.Empty))
+                model.SetGlobalPermission(Permission.None);
+        }
+
         public override ElementModel CreateModel(GameModel game, AddElementCommand request)
         {
             var model = base.CreateModel(game, request);
