@@ -6,6 +6,7 @@ using NordvikManager.Domain.Entities;
 using NordvikManager.Domain.Entities.Resources;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Domain.Entities.BattleMap;
+using Moq;
 
 namespace NordvikManager.Application.UnitTests.Commands.Resources
 {
@@ -208,9 +209,30 @@ namespace NordvikManager.Application.UnitTests.Commands.Resources
             var game = BuildGame();
             var resource = SeedResource(game, PlayerId);
             var intruder = NonOwnerPlayer();
+            // Nor does the game give them Edit (the base mock grants everything).
+            PermissionsMock.Setup(p => p.CheckIfHasPermissions(intruder.Id!.Value, It.IsAny<NordvikManager.Domain.Entities.Interfaces.IEntity>(), It.IsAny<Permission>()))
+                .Returns(false);
             var cmd = new UpdateResourceDataCommand { GameId = game.Id, Player = intruder, Id = resource.Id, Content = "" };
 
             await Assert.ThrowsAsync<PermissionException>(() => Handler().Handle(cmd, CancellationToken.None));
+        }
+
+        // An AI acting as a co-GM comes without the IsOwner/Permission flags: the game's own
+        // permissions decide.
+        [Fact]
+        public async Task Handle_CoGmWithoutFlags_SucceedsFromTheGamesPermissions()
+        {
+            var game = BuildGame();
+            var resource = SeedResource(game, PlayerId);
+            var coGm = NonOwnerPlayer();
+            PermissionsMock.Setup(p => p.CheckIfHasPermissions(coGm.Id!.Value, It.IsAny<NordvikManager.Domain.Entities.Interfaces.IEntity>(), Permission.Edit))
+                .Returns(true);
+            var cmd = new UpdateResourceDataCommand { GameId = game.Id, Player = coGm, Id = resource.Id, Content = Convert.ToBase64String(new byte[] { 7 }) };
+
+            var (response, _) = await Handler().Handle(cmd, CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+            Assert.Equal(new byte[] { 7 }, Db.Resources.Single(r => r.Id == resource.Id).Data);
         }
 
         [Fact]
