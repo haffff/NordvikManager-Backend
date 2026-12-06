@@ -213,5 +213,65 @@ namespace NordvikManager.Tests.ActionScenarios
 
             Assert.True(await Eventually(() => ChatTo(player).Any(m => m.Contains("Wrong command"))), "no 'Wrong command'");
         }
+
+        // ── GM clean-up: chat_remove (one message) and chat_clear (all) ─────────
+
+        private List<WebSocketCommand> Received(PlayerDTO who, string command)
+        {
+            lock (sent)
+                return sent.Where(x => x.To == who && x.Command.Command == command).Select(x => x.Command).ToList();
+        }
+
+        private async Task<List<string?>> HistoryOf(PlayerDTO who)
+        {
+            using var scope = services.CreateScope();
+            var messages = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(
+                new NordvikManager.Application.Commands.Chat.GetMessages.GetMessagesCommand { GameID = gameId, PlayerID = who.Id!.Value, Size = 50 });
+            return messages.Select(m => m.Data).ToList();
+        }
+
+        [Fact]
+        public async Task ChatPush_CarriesTheStoredMessagesId_ThatTheGmCanRemove()
+        {
+            await Say(player, "oops");
+            await Say(player, "keep me");
+            var oops = Assert.Single(Received(gm, WebSocketCommandNames.CmdChatPush), c => c.Data?.ToString() == "oops");
+            Assert.NotNull(oops.MessageId);
+
+            await lobby.HandleCommand(gm, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatRemove, Data = oops.MessageId.ToString() });
+
+            foreach (var who in new[] { gm, player })
+                Assert.Equal(oops.MessageId.ToString(), Assert.Single(Received(who, WebSocketCommandNames.CmdChatRemove)).Data?.ToString());
+            Assert.Equal(new[] { "keep me" }, await HistoryOf(player));
+        }
+
+        [Fact]
+        public async Task ChatClear_ByTheGm_EmptiesEveryonesChat()
+        {
+            await Say(player, "one");
+            await Say(gm, "two");
+
+            await lobby.HandleCommand(gm, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatClear });
+
+            Assert.Single(Received(gm, WebSocketCommandNames.CmdChatClear));
+            Assert.Single(Received(player, WebSocketCommandNames.CmdChatClear));
+            Assert.Empty(await HistoryOf(player));
+            Assert.Empty(await HistoryOf(gm));
+        }
+
+        [Fact]
+        public async Task ChatClear_ByAPlayer_IsRefusedAndKeepsTheChat()
+        {
+            await Say(gm, "rules");
+            var id = Received(gm, WebSocketCommandNames.CmdChatPush).Single().MessageId!.Value;
+
+            await lobby.HandleCommand(player, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatClear });
+            await lobby.HandleCommand(player, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatRemove, Data = id.ToString() });
+
+            Assert.Equal(2, Received(player, WebSocketCommandNames.ErrorPermission).Count);
+            Assert.Empty(Received(gm, WebSocketCommandNames.CmdChatClear));
+            Assert.Empty(Received(gm, WebSocketCommandNames.CmdChatRemove));
+            Assert.Equal(new[] { "rules" }, await HistoryOf(player));
+        }
     }
 }

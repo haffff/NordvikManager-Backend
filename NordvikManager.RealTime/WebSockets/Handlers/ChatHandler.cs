@@ -1,4 +1,6 @@
 using NordvikManager.Application.Commands.Chat.AddMessage;
+using NordvikManager.Application.Commands.Chat.RemoveMessages;
+using NordvikManager.WebSockets.Core;
 using NordvikManager.Application.Commands.Player.GetGamePlayers;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Services.Interfaces;
@@ -44,8 +46,18 @@ namespace NordvikManager.WebSockets.Handlers
         {
             switch (parsedMsg.Command)
             {
-                case @"chat_push":
+                case WebSocketCommandNames.CmdChatPush:
                     return await PushChatMessage(parsedMsg, player);
+                // GM clean-up (game Edit, checked by the handler); everyone's chat drops the messages.
+                case WebSocketCommandNames.CmdChatRemove:
+                    parsedMsg.MessageId = null;
+                    if (!Guid.TryParse(parsedMsg.Data?.ToString(), out var messageId))
+                        return CommandResponse.WrongArguments;
+                    return await mediator.Send(new RemoveMessagesCommand { GameID = parsedMsg.GameId ?? Guid.Empty, Player = player, MessageId = messageId });
+                case WebSocketCommandNames.CmdChatClear:
+                    parsedMsg.MessageId = null;
+                    parsedMsg.Data = JValue.CreateNull(); // nothing to carry; the lobby reads Data before broadcasting
+                    return await mediator.Send(new RemoveMessagesCommand { GameID = parsedMsg.GameId ?? Guid.Empty, Player = player });
                 default:
                     return null;
             }
@@ -57,6 +69,7 @@ namespace NordvikManager.WebSockets.Handlers
             // player sends is text, even JSON that looks like a template — the client
             // renders templates only when this flag is set.
             parsedMsg.IsTemplate = parsedMsg.FromServer;
+            parsedMsg.MessageId = null;
             parsedMsg.ViaAgent = parsedMsg.FromAgent || player.IsAgent;
             if (!parsedMsg.IsTemplate && parsedMsg.Data != null && parsedMsg.Data.Type != JTokenType.String)
                 parsedMsg.Data = new JValue(parsedMsg.Data.ToString(Formatting.None));
@@ -83,7 +96,9 @@ namespace NordvikManager.WebSockets.Handlers
             CommandResponse response;
             try
             {
-                (response, _) = await mediator.Send(message);
+                Guid messageId;
+                (response, messageId) = await mediator.Send(message);
+                parsedMsg.MessageId = response == CommandResponse.Ok ? messageId : null;
             }
             catch
             {
