@@ -113,7 +113,7 @@ namespace NordvikManager.Tests.ActionScenarios
             {
                 "add_to_turn_order", "apply_layout", "create_action", "create_battle_map", "create_card", "create_layout", "create_map",
                 "create_token", "delete_action", "delete_card", "delete_element", "delete_layout", "delete_property", "enable_action",
-                "remove_from_turn_order", "reset_turn_order", "set_default_layout", "set_initiative", "show_map", "sort_turn_order",
+                "remove_from_turn_order", "reset_turn_order", "save_token_file", "set_default_layout", "set_initiative", "show_map", "sort_turn_order",
                 "update_action", "update_card", "update_element", "update_game_settings", "update_map",
             }, changing);
             Assert.All(services.GetServices<NordvikManager.Services.Agents.IAgentTool>().Where(t => t.ChangesGame), t => Assert.False(t.ReadOnly));
