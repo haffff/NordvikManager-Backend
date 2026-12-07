@@ -16,7 +16,7 @@ namespace NordvikManager.Application.Commands.Agent
     /// </summary>
     public static class McpAccess
     {
-        public const string Off = "The server's owner turned off connecting AI apps (Application Settings → Server → MCP).";
+        public const string Off = "Connecting AI apps is off on this server: its owner turns it on in Application Settings → Server → MCP.";
         public const string GmOnly = "On this server only GMs may connect AI apps to a game (Application Settings → Server → MCP).";
 
         /// <summary>Why <paramref name="me"/> may not connect an AI app to <paramref name="game"/> (Players loaded), or null when they may.</summary>

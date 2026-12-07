@@ -28,8 +28,11 @@ namespace NordvikManager.Infrastructure.Services.Settings
     /// </summary>
     public class McpServerSettings
     {
-        /// <summary>Off: no AI app connects to any game here; tokens made before stop working, and work again once it's on.</summary>
-        public bool Enabled { get; set; } = true;
+        /// <summary>
+        /// Off (the default: opt in, as every AI switch is): no AI app connects to any game here;
+        /// tokens made before stop working, and work again once it's on.
+        /// </summary>
+        public bool Enabled { get; set; }
 
         /// <summary>Only those who run a game (owner, co-GMs) connect AI apps to it; other players' tokens stop working.</summary>
         public bool GmOnly { get; set; }
