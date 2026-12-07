@@ -23,6 +23,9 @@ namespace NordvikManager.Domain.Entities.BattleMap
         public bool IsAgent { get; set; }
         /// <summary>For an agent player: the player who may drive it besides the GMs; null = GMs only.</summary>
         public Guid? AgentOwnerPlayerId { get; set; }
+        /// <summary>The layout this player gets on joining, in place of the game's default; null = the default.
+        /// Not a foreign key: a removed layout leaves it pointing nowhere, which reads as the default.</summary>
+        public Guid? LayoutId { get; set; }
         public List<ResourceModel> Resources { get; set; }
         public GameModel Game { get; set; }
     }

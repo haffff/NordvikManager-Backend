@@ -446,6 +446,9 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.Property<bool>("IsAgent")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("LayoutId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
 

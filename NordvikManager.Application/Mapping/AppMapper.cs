@@ -54,6 +54,8 @@ namespace NordvikManager.Application.Mapping
         // Only AddAgentPlayerCommand makes agent players; a DTO never turns one into another.
         [MapperIgnoreTarget(nameof(PlayerModel.IsAgent))]
         [MapperIgnoreTarget(nameof(PlayerModel.AgentOwnerPlayerId))]
+        // Set only by layout_assign (AssignLayoutCommand).
+        [MapperIgnoreTarget(nameof(PlayerModel.LayoutId))]
         private partial PlayerModel ToModel(PlayerDTO source);
 
         [MapperIgnoreTarget(nameof(PlayerDTO.IsOwner))]
@@ -105,6 +107,7 @@ namespace NordvikManager.Application.Mapping
 
         [MapperIgnoreTarget(nameof(LayoutDTO.Path))]
         [MapperIgnoreTarget(nameof(LayoutDTO.Permission))]
+        [MapperIgnoreTarget(nameof(LayoutDTO.PlayerIds))]
         private partial LayoutDTO ToDto(LayoutModel source);
 
         // Game (listing only)

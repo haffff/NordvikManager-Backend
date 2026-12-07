@@ -1,4 +1,5 @@
 ﻿using NordvikManager.Application.Commands.Layouts.AddLayout;
+using NordvikManager.Application.Commands.Layouts.AssignLayout;
 using NordvikManager.Application.Commands.Layouts.ForceLayout;
 using NordvikManager.Application.Commands.Layouts.RemoveLayout;
 using NordvikManager.Application.Commands.Layouts.UpdateLayout;
@@ -28,6 +29,7 @@ namespace NordvikManager.WebSockets.Handlers
                 WebSocketCommandNames.LayoutUpdate => (CommandResponse?)await UpdateLayout(parsedMsg, player),
                 WebSocketCommandNames.LayoutRemove => (CommandResponse?)await RemoveLayout(parsedMsg, player),
                 WebSocketCommandNames.LayoutForceChange => (CommandResponse?)await ForceLayout(parsedMsg, player),
+                WebSocketCommandNames.LayoutAssign => (CommandResponse?)await AssignLayout(parsedMsg, player),
                 _ => null,
             };
         }
@@ -40,6 +42,28 @@ namespace NordvikManager.WebSockets.Handlers
             cmd.LayoutId = Guid.Parse(parsedMsg.Data.ToString());
 
             return await mediator.Send(cmd);
+        }
+
+        private async Task<CommandResponse> AssignLayout(WebSocketCommand parsedMsg, PlayerDTO player)
+        {
+            var data = parsedMsg.Data as Newtonsoft.Json.Linq.JObject;
+            if (parsedMsg.GameId == null || data == null || !Guid.TryParse((string?)data["playerId"], out var playerId))
+                return CommandResponse.WrongArguments;
+            var layoutText = (string?)data["layoutId"];
+            Guid? layoutId = null;
+            if (!string.IsNullOrEmpty(layoutText))
+            {
+                if (!Guid.TryParse(layoutText, out var parsed)) return CommandResponse.WrongArguments;
+                layoutId = parsed;
+            }
+
+            return await mediator.Send(new AssignLayoutCommand
+            {
+                Player = player,
+                GameID = (Guid)parsedMsg.GameId,
+                PlayerId = playerId,
+                LayoutId = layoutId,
+            });
         }
 
         private async Task<CommandResponse> RemoveLayout(WebSocketCommand parsedMsg, PlayerDTO player)

@@ -32,8 +32,8 @@ namespace NordvikManager.Services.Agents.Tools
     {
         public string Name => "list_layouts";
         public string Description =>
-            "The game's layouts you can see (arrangements of panels: map, chat, dice, turn order...): id, name, and which " +
-            "one new players get (default).";
+            "The game's layouts you can see (arrangements of panels: map, chat, dice, turn order...): id, name, which " +
+            "one players get on joining (default), and the players who get this one instead (players: their ids).";
         public JsonObject InputSchema => AgentArgs.Schema();
         public bool ReadOnly => true;
 
@@ -41,7 +41,13 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var layouts = await context.Mediator.Send(new GetLayoutsCommand { GameID = context.GameId, Player = context.Call.Actor, Flat = true })
                 ?? throw new AgentToolException("The layouts can't be listed now.");
-            return AgentToolResult.Json(layouts.Select(l => new { id = l.Id, name = l.Name, @default = l.Default == true ? true : (bool?)null }));
+            return AgentToolResult.Json(layouts.Select(l => new
+            {
+                id = l.Id,
+                name = l.Name,
+                @default = l.Default == true ? true : (bool?)null,
+                players = l.PlayerIds is { Count: > 0 } ? l.PlayerIds : null,
+            }));
         }
     }
 
@@ -154,12 +160,34 @@ namespace NordvikManager.Services.Agents.Tools
     {
         public string Name => "set_default_layout";
         public bool ChangesGame => true;
-        public string Description => "Makes a layout the one new players get (the game's default). Needs Edit on the layout.";
-        public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts).", true));
+        public string Description =>
+            "Makes a layout the one players get on joining: the game's default (needs Edit on the layout), or with playerId " +
+            "that one player's own, in place of the default (the GM's own too; needs Edit on the game). " +
+            "Players who remember their own arrangement keep it.";
+        public JsonObject InputSchema => AgentArgs.Schema(
+            ("layoutId", "string", "The layout (list_layouts). With playerId, \"default\" puts the player back on the game's default.", true),
+            ("playerId", "string", "Only this player (their id).", false));
         public bool ReadOnly => false;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
+            var playerId = AgentArgs.Guid(args, "playerId");
+            if (playerId != null)
+            {
+                var text = AgentArgs.RequiredString(args, "layoutId").Trim();
+                var toDefault = text.Equals("default", StringComparison.OrdinalIgnoreCase);
+                if (!toDefault && !Guid.TryParse(text, out _))
+                    throw new AgentToolException("\"layoutId\" must be a layout's id (list_layouts) or \"default\".");
+                await context.RunCommandAsync(WebSocketCommandNames.LayoutAssign, new JObject
+                {
+                    ["playerId"] = playerId,
+                    ["layoutId"] = toDefault ? null : text,
+                });
+                return AgentToolResult.Ok(toDefault
+                    ? "The player gets the game's default layout now."
+                    : "The player gets that layout when they join.");
+            }
+
             var id = AgentArgs.Guid(args, "layoutId", required: true)!.Value;
             await context.RunCommandAsync(WebSocketCommandNames.LayoutUpdate, new JObject
             {
