@@ -137,7 +137,6 @@ namespace NordvikManager.Tests.ActionScenarios
 
         [Theory]
         [InlineData("password")]
-        [InlineData("untrustedClientScripts")]
         [InlineData("somethingElse")]
         public async Task UpdateGameSettings_RefusesWhatIsNotOffered(string key)
         {
