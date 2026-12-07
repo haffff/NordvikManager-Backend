@@ -89,11 +89,15 @@ namespace NordvikManager.Services.Agents.Tools
                 PropertyName = name,
             })).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
 
-        /// <summary>The game's AI switches are a GM's to change, by hand, never an AI's.</summary>
+        /// <summary>The game's AI switches are a GM's to change, by hand, never an AI's; its map layers too (they have their own commands).</summary>
         public static void RefuseSwitch(AgentToolContext context, Guid parentId, string name)
         {
             if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
                 throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
+            // The layer commands number the layers and move a removed layer's elements; the raw list would skip that.
+            if (parentId == context.GameId && name == AgentLayers.ListPropertyName)
+                throw new AgentToolException($"\"{name}\" is the game's list of map layers: the GM changes it in the map's layer menu. " +
+                    "To put an element on a layer, use update_element with the layer's name (list_layers).");
         }
 
         /// <summary>Sets a property as the actor, adding it when missing; true when it existed. Protected ones are refused.</summary>

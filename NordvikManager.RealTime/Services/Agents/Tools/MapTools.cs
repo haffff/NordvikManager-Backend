@@ -19,7 +19,7 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "list_elements";
         public string Description =>
             "The elements (tokens, shapes, images, text) on a map that you can see: id, kind, position " +
-            "(left/top in map pixels), layer and their properties (e.g. name, hp). Use the ids with move_element " +
+            "(left/top in map pixels), layer (its number and name: list_layers) and their properties (e.g. name, hp). Use the ids with move_element " +
             "and get_properties/set_property.";
         public JsonObject InputSchema => AgentArgs.Schema(("mapId", "string", AgentMaps.MapIdDescription, false));
         public bool ReadOnly => true;
@@ -32,6 +32,7 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("There is no such map, or you can't see it.");
 
             var elements = (map.Elements ?? Enumerable.Empty<NordvikManager.Application.DataTransferObjects.Game.ElementDTO>()).ToList();
+            var layers = await AgentLayers.ReadAsync(context);
             var shown = elements.Take(MaxElements).Select(e =>
             {
                 var shape = Parse(e.Object);
@@ -44,6 +45,7 @@ namespace NordvikManager.Services.Agents.Tools
                     width = Scaled(shape, "width", "scaleX"),
                     height = Scaled(shape, "height", "scaleY"),
                     layer = e.Layer,
+                    layerName = e.Layer is int number ? AgentLayers.NameOf(layers, number) : null,
                     text = AgentJson.Clip(shape?["text"]?.ToString(), 200),
                     properties = e.Properties?
                         .Where(p => !p.IsProtected && !string.IsNullOrEmpty(p.Name))
