@@ -157,7 +157,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 
     internal static class ElementStepHelper
     {
-        /// <summary>The map's layers by name (the Update Element step and the update_element tool).</summary>
+        /// <summary>The built-in layers by name (the Update Element step; the AI tools also know the game's own: AgentLayers).</summary>
         public static readonly IReadOnlyDictionary<string, int> Layers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["map"] = -100,

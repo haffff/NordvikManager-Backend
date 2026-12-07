@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Actions.BuildToken;
-using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.WebSockets.Core;
 
 namespace NordvikManager.Services.Agents.Tools
@@ -80,8 +79,8 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "update_element";
         public bool ChangesGame => true;
         public string Description =>
-            "Changes an element on a map (a token, shape, image or text): position, rotation, size, visibility, layer, " +
-            "or its text. Only what you give changes. Use move_element for a plain move. Needs Control on the element.";
+            "Changes an element on a map (a token, shape, image or text): position, rotation, size, visibility, layer " +
+            "(also the GM's own layers: list_layers), or its text. Only what you give changes. Use move_element for a plain move. Needs Control on the element.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("elementId", "string", "The element's id (list_elements).", true),
             ("left", "number", "Left (x) position in map pixels.", false),
@@ -91,7 +90,7 @@ namespace NordvikManager.Services.Agents.Tools
             ("text", "string", "New text, for a text element.", false),
             ("visible", "boolean", "Shown on the map.", false),
             ("isPublic", "boolean", "Everyone may see it (false: only who has rights on it).", false),
-            ("layer", "string", "\"map\" (background), \"grid\" or \"token\".", false));
+            ("layer", "string", "A layer's name or number (list_layers): \"map\" (background), \"grid\", \"token\", or one of the GM's own layers.", false));
         public bool ReadOnly => false;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
@@ -118,9 +117,7 @@ namespace NordvikManager.Services.Agents.Tools
                 data["isPublic"] = AgentArgs.Bool(args, "isPublic");
             if (AgentArgs.String(args, "layer") is { } layerName)
             {
-                if (!ElementStepHelper.Layers.TryGetValue(layerName.Trim(), out var layer))
-                    throw new AgentToolException("\"layer\" is \"map\", \"grid\" or \"token\".");
-                data["layer"] = layer;
+                data["layer"] = AgentLayers.Resolve(await AgentLayers.ReadAsync(context), layerName);
             }
             if (shape.Count == 0 && data.Count == 2)
                 throw new AgentToolException("Nothing to change: give at least one of left, top, angle, scale, text, visible, isPublic, layer.");
