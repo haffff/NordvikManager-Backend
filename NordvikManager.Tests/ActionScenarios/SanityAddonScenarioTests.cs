@@ -603,6 +603,101 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Equal(100, (double)cone["y"]!, 1);
         }
 
+        // ── UpdateElement: only the fields given change ────────────────────────────
+
+        private async Task RunSteps(Dictionary<string, object> variables, params JObject[] steps)
+        {
+            var action = new ActionDto
+            {
+                Id = Guid.NewGuid(), Name = "steps", Prefix = "test", IsEnabled = true,
+                Content = new JArray(steps).ToString(),
+            };
+            variables["mapId"] = mapId.ToString();
+            await lobby.ActionProcessingService.ExecActionAsync(action,
+                new CommandHookArgs { Player = gm, Data = new JObject(), Command = new WebSocketCommand { Command = "execute_action" } },
+                variables);
+        }
+
+        private ElementModel Element(Guid id)
+        {
+            using var scope = services.CreateScope();
+            return scope.ServiceProvider.GetRequiredService<IDbContext>().Elements
+                .Include(e => e.Details).AsNoTracking().Single(e => e.Id == id);
+        }
+
+        private static string? Detail(ElementModel element, string key) =>
+            element.Details!.SingleOrDefault(d => d.Key == key)?.Value;
+
+        // A detail's number is saved, and read back (DetailsParseHelper), in the server's culture.
+        private static double Number(string? value) => double.Parse(value!);
+
+        [Fact]
+        public async Task UpdateElement_ChangesOnlyTheFieldsGiven()
+        {
+            await RunSteps(new Dictionary<string, object>(), new JObject
+            {
+                ["Type"] = "AddElement",
+                ["Data"] = new JObject { ["Shape"] = "rect", ["At"] = "100,50", ["Width"] = "3", ["Height"] = "1" },
+            });
+            NoErrors();
+            Guid wallId;
+            using (var scope = services.CreateScope())
+                wallId = scope.ServiceProvider.GetRequiredService<IDbContext>().Elements.Where(e => e.MapId == mapId)
+                    .Select(e => e.Id).ToList().Except(new[] { goblin, rat, farOrc }).Single();
+            var before = Element(wallId);
+            sent.Clear();
+
+            await RunSteps(new Dictionary<string, object> { ["wallId"] = wallId.ToString() }, new JObject
+            {
+                ["Type"] = "UpdateElement",
+                ["Data"] = new JObject
+                {
+                    ["ElementId"] = "%wallId%", ["Angle"] = "45", ["Scale"] = "2", ["Color"] = "rgba(255,0,0,0.5)",
+                    ["Visible"] = "false", ["Layer"] = "token",
+                },
+            });
+
+            NoErrors();
+            var after = Element(wallId);
+            Assert.Equal(45, Number(Detail(after, "angle")));
+            Assert.Equal(2, Number(Detail(after, "scaleX")));
+            Assert.Equal(2, Number(Detail(after, "scaleY")));
+            Assert.Equal("rgba(255,0,0,0.5)", Detail(after, "fill"));
+            Assert.Equal("false", Detail(after, "visible")?.ToLowerInvariant());
+            Assert.Equal(100, after.Layer);
+            // Not given: kept.
+            Assert.Equal(Detail(before, "left"), Detail(after, "left"));
+            Assert.Equal(Detail(before, "top"), Detail(after, "top"));
+            Assert.Equal(Detail(before, "stroke"), Detail(after, "stroke"));
+            Assert.Equal(before.IsPublic, after.IsPublic);
+            // Sent to the players as a player's change is.
+            Assert.Contains(sent, x => x.To == player && x.Command.Command == "element_update");
+        }
+
+        [Fact]
+        public async Task UpdateElement_IsPublic_IsSaved()
+        {
+            await RunSteps(new Dictionary<string, object>(), new JObject
+            {
+                ["Type"] = "UpdateElement",
+                ["Data"] = new JObject { ["ElementId"] = goblin.ToString(), ["IsPublic"] = "false" },
+            });
+
+            NoErrors();
+            Assert.False(Element(goblin).IsPublic);
+        }
+
+        [Fact]
+        public async Task UpdateElement_NothingToChange_StopsTheAction()
+        {
+            sent.Clear();
+            await RunSteps(new Dictionary<string, object>(),
+                new JObject { ["Type"] = "UpdateElement", ["Data"] = new JObject { ["ElementId"] = goblin.ToString() } });
+
+            Assert.Contains(lobby.EventLog.GetEntries(), e => e.Level == "Error" && e.Message.Contains("nothing to change"));
+            Assert.DoesNotContain(sent, x => x.Command.Command == "element_update");
+        }
+
         // ── RunScript's game API: the steps, from a script ─────────────────────────
 
         private async Task RunScript(string script)
@@ -632,6 +727,19 @@ namespace NordvikManager.Tests.ActionScenarios
             NoErrors();
             Assert.Equal("15", PropertyValue(goblinCard, "hp"));
             Assert.Contains(Chat(gm), m => m.Contains("Goblin: 15"));
+        }
+
+        // updateElement takes plain JavaScript values: numbers and booleans.
+        [Fact]
+        public async Task Script_UpdatesAnElement()
+        {
+            await RunScript($"game.updateElement('{goblin}', {{ angle: 90, scale: 1.5, visible: false }});");
+
+            NoErrors();
+            var after = Element(goblin);
+            Assert.Equal(90, Number(Detail(after, "angle")));
+            Assert.Equal(1.5, Number(Detail(after, "scaleX")));
+            Assert.Equal("false", Detail(after, "visible")?.ToLowerInvariant());
         }
 
         // Options are plain JavaScript values: a point object, a number.

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Actions.BuildToken;
+using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.WebSockets.Core;
 
 namespace NordvikManager.Services.Agents.Tools
@@ -76,13 +77,6 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class UpdateElementTool : IAgentTool
     {
-        public static readonly Dictionary<string, int> Layers = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["map"] = -100,
-            ["grid"] = 0,
-            ["token"] = 100,
-        };
-
         public string Name => "update_element";
         public bool ChangesGame => true;
         public string Description =>
@@ -124,7 +118,7 @@ namespace NordvikManager.Services.Agents.Tools
                 data["isPublic"] = AgentArgs.Bool(args, "isPublic");
             if (AgentArgs.String(args, "layer") is { } layerName)
             {
-                if (!Layers.TryGetValue(layerName.Trim(), out var layer))
+                if (!ElementStepHelper.Layers.TryGetValue(layerName.Trim(), out var layer))
                     throw new AgentToolException("\"layer\" is \"map\", \"grid\" or \"token\".");
                 data["layer"] = layer;
             }
