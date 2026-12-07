@@ -33,6 +33,8 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
             game.Players.Add(alicePlayer);
             Db.SaveChanges();
             SwitchAi(game.Id, llms: true, aiPlayers: true);
+            // MCP is opt in: on, as the server's owner turns it on.
+            ServerSettings.Update(s => s.Mcp.Enabled = true);
             PermissionsMock.Setup(p => p.CheckIfHasPermissions(aliceId, It.IsAny<IEntity>(), It.IsAny<Permission>())).Returns(false);
         }
 
@@ -130,6 +132,19 @@ namespace NordvikManager.Application.UnitTests.Commands.Agent
             Db.SaveChanges();
 
             await Assert.ThrowsAsync<WrongArgumentsException>(() => Create(alice));
+        }
+
+        // Opt in, as every AI switch: a server whose owner never turned MCP on makes no tokens.
+        [Fact]
+        public async Task Mcp_IsOffUntilTheServersOwnerTurnsItOn()
+        {
+            Assert.False(new NordvikManager.Infrastructure.Services.Settings.ServerSettings().Mcp.Enabled);
+
+            var untouched = new MemoryServerSettingsStore();
+            var refused = await Assert.ThrowsAsync<WrongArgumentsException>(() =>
+                new CreateAgentTokenCommandHandler(Db, Mapper, untouched).Handle(
+                    new CreateAgentTokenCommand { User = gm, GameId = game.Id }, CancellationToken.None));
+            Assert.Equal(McpAccess.Off, refused.Message);
         }
 
         [Fact]

@@ -29,6 +29,8 @@ namespace NordvikManager.Application.UnitTests.Commands.Player
             game.Players.Add(alice);
             Db.SaveChanges();
             SwitchAi(game.Id, llms: true, aiPlayers: true);
+            // MCP is opt in: on, as the server's owner turns it on.
+            ServerSettings.Update(s => s.Mcp.Enabled = true);
             // Alice doesn't run the game: no Edit on it.
             PermissionsMock.Setup(p => p.CheckIfHasPermissions(aliceId, It.IsAny<IEntity>(), It.IsAny<Permission>())).Returns(false);
         }
