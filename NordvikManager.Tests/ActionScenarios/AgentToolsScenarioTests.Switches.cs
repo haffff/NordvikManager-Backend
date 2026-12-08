@@ -105,6 +105,19 @@ namespace NordvikManager.Tests.ActionScenarios
         }
 
         [Fact]
+        public async Task Refusals_BeforeATool_Runs_GoToTheEventLog_Too()
+        {
+            SwitchAi(llms: true, aiPlayers: true, gameChanges: false);
+
+            Assert.True((await Run(gm, "create_map", new { name = "Another" })).IsError);
+            Assert.True((await Run(gm, "no_such_tool")).IsError);
+
+            var entries = lobby.EventLog.GetEntries().Where(e => e.Category == "AI").Select(e => e.Message).ToList();
+            Assert.Contains(entries, m => m.Contains("create_map") && m.Contains("may not change this game"));
+            Assert.Contains(entries, m => m.Contains("no_such_tool"));
+        }
+
+        [Fact]
         public void GameChanging_Tools_AreTheBuildingOnes()
         {
             var changing = services.GetServices<NordvikManager.Services.Agents.IAgentTool>().Where(t => t.ChangesGame).Select(t => t.Name).OrderBy(n => n);

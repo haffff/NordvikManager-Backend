@@ -16,8 +16,9 @@ namespace NordvikManager.Application.Commands.ServerSettings
             this.settings = settings;
         }
 
-        public override Task<ServerSettingsDTO> Handle(SetAssistantServerSettingsCommand request, CancellationToken cancellationToken)
+        public override async Task<ServerSettingsDTO> Handle(SetAssistantServerSettingsCommand request, CancellationToken cancellationToken)
         {
+            await base.Handle(request, cancellationToken);
             settings.ThrowIfLocked();
 
             var baseUrl = Blank(request.BaseUrl)?.TrimEnd('/');
@@ -46,7 +47,7 @@ namespace NordvikManager.Application.Commands.ServerSettings
                 assistant.MaxToolRounds = request.MaxToolRounds;
                 assistant.TimeoutSeconds = request.TimeoutSeconds;
             });
-            return Task.FromResult(settings.ToDto());
+            return settings.ToDto();
         }
 
         private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

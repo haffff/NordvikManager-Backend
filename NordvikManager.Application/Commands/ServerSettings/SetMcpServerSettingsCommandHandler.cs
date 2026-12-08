@@ -13,15 +13,16 @@ namespace NordvikManager.Application.Commands.ServerSettings
             this.settings = settings;
         }
 
-        public override Task<ServerSettingsDTO> Handle(SetMcpServerSettingsCommand request, CancellationToken cancellationToken)
+        public override async Task<ServerSettingsDTO> Handle(SetMcpServerSettingsCommand request, CancellationToken cancellationToken)
         {
+            await base.Handle(request, cancellationToken);
             settings.ThrowIfLocked();
             settings.Store.Update(s =>
             {
-                s.Mcp.Enabled = request.Enabled;
-                s.Mcp.GmOnly = request.GmOnly;
+                s.Mcp.Enabled = request.Enabled ?? s.Mcp.Enabled;
+                s.Mcp.GmOnly = request.GmOnly ?? s.Mcp.GmOnly;
             });
-            return Task.FromResult(settings.ToDto());
+            return settings.ToDto();
         }
     }
 }

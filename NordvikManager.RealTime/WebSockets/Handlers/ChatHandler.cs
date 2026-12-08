@@ -83,19 +83,19 @@ namespace NordvikManager.WebSockets.Handlers
                     return CommandResponse.Ok;
             }
 
-            AddMessageCommand message = new AddMessageCommand();
-
-            message.Message = parsedMsg.Data.ToString();
-            message.PlayerId = player.Id ?? default;
-            message.GameID = parsedMsg.GameId ?? Guid.Empty;
-            message.RecipientId = parsedMsg.RecipientId;
-            message.VisibleTo = parsedMsg.VisibleTo;
-            message.IsTemplate = parsedMsg.IsTemplate;
-            message.ViaAgent = parsedMsg.ViaAgent;
-
             CommandResponse response;
             try
             {
+                AddMessageCommand message = new AddMessageCommand();
+
+                message.Message = parsedMsg.Data.ToString();
+                message.PlayerId = player.Id ?? default;
+                message.GameID = parsedMsg.GameId ?? Guid.Empty;
+                message.RecipientId = parsedMsg.RecipientId;
+                message.VisibleTo = parsedMsg.VisibleTo;
+                message.IsTemplate = parsedMsg.IsTemplate;
+                message.ViaAgent = parsedMsg.ViaAgent;
+
                 Guid messageId;
                 (response, messageId) = await mediator.Send(message);
                 parsedMsg.MessageId = response == CommandResponse.Ok ? messageId : null;
@@ -194,11 +194,21 @@ namespace NordvikManager.WebSockets.Handlers
                             ReplyToSender(parsedMsg, question.Refusal);
                             break;
                         }
-                        if (!publicly)
+                        // The question holds the asker's turn and one of the day's questions from here on:
+                        // anything going wrong before it's in the chat gives both back.
+                        try
                         {
-                            var players = await GetPlayers(parsedMsg);
-                            MakePrivate(parsedMsg, player, player, Gms(players));
-                            parsedMsg.RecipientId = null;
+                            if (!publicly)
+                            {
+                                var players = await GetPlayers(parsedMsg);
+                                MakePrivate(parsedMsg, player, player, Gms(players));
+                                parsedMsg.RecipientId = null;
+                            }
+                        }
+                        catch
+                        {
+                            question.Cancel();
+                            throw;
                         }
                         return question;
                     }

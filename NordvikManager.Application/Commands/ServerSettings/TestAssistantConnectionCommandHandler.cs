@@ -19,6 +19,7 @@ namespace NordvikManager.Application.Commands.ServerSettings
 
         public override async Task<string> Handle(TestAssistantConnectionCommand request, CancellationToken cancellationToken)
         {
+            await base.Handle(request, cancellationToken);
             var assistant = store.Load().Assistant;
             if (!assistant.IsConfigured)
                 throw new ServerSettingsException("Set the provider's address and model first.");
