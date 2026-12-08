@@ -185,6 +185,11 @@
         // { source: "action", addon, action, actionId, origin, reason }. The client logs it.
         public const string AddonNetworkNotice = "addon_network_notice";
 
+        // A card's sandbox (its CSP) blocked it from reaching an outside host, reported by the
+        // player's client: { cardId, origin, directive }. Goes to the game's event log only
+        // (SandboxReportHandler), answered to the sender alone.
+        public const string SandboxBlocked = "sandbox_blocked";
+
         // Debug / action engine
         public const string CmdDebugAction = "debug_action";
         public const string StepTypeExit = "Exit";
