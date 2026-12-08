@@ -180,6 +180,33 @@ namespace NordvikManager.Tests.ActionScenarios
         }
 
         [Fact]
+        public async Task UpdateAction_OfAnActionThatIsOn_SwitchesItOff_WhenWhatRunsChanges()
+        {
+            var id = (await RunOk(gm, "create_action", RollAction()))["id"]!.ToString();
+            await RunOk(gm, "enable_action", new { actionId = id, enabled = true });
+
+            // Name and description only: it stays on.
+            var renamed = await RunOk(gm, "update_action", new { actionId = id, description = "Still the same." });
+            Assert.True(renamed["enabled"]!.Value<bool>());
+            Assert.True(Assert.Single(StoredActions()).IsEnabled);
+
+            // New steps: off until someone switches it on again.
+            var rewritten = await RunOk(gm, "update_action", new
+            {
+                actionId = id,
+                content = new object[] { new { Type = "RollDice", Data = new { DiceString = "2d6" } } },
+            });
+            Assert.False(rewritten["enabled"]!.Value<bool>());
+            Assert.Contains("switched off", rewritten["note"]!.ToString());
+            Assert.False(Assert.Single(StoredActions()).IsEnabled);
+
+            // A new hook too.
+            await RunOk(gm, "enable_action", new { actionId = id, enabled = true });
+            await RunOk(gm, "update_action", new { actionId = id, hook = 19, hookFilter = "go" });
+            Assert.False(Assert.Single(StoredActions()).IsEnabled);
+        }
+
+        [Fact]
         public async Task EnableAction_AndDeleteAction_AreTheGms()
         {
             var id = (await RunOk(gm, "create_action", RollAction()))["id"]!.ToString();

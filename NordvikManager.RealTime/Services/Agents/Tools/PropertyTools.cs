@@ -92,6 +92,11 @@ namespace NordvikManager.Services.Agents.Tools
         /// <summary>The game's AI switches are a GM's to change, by hand, never an AI's; its map layers too (they have their own commands).</summary>
         public static void RefuseSwitch(AgentToolContext context, Guid parentId, string name)
         {
+            // The game's settings (layouts, character sheets, units...) are properties of the game too: setting
+            // one is changing the game, as update_game_settings is, which the GM may not have allowed. Free values
+            // of the game ("weather") and those of cards, elements and maps stay play.
+            if (parentId == context.GameId && !context.GameChangesAllowed && UpdateGameSettingsTool.IsSetting(name))
+                throw new AgentToolException(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
             if (parentId == context.GameId && NordvikManager.Application.Commands.Agent.AiSwitches.IsSwitch(name))
                 throw new AgentToolException($"\"{name}\" is the game's AI switch: only a GM changes it, in Settings → Game → AI.");
             // The layer commands number the layers and move a removed layer's elements; the raw list would skip that.

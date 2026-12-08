@@ -102,6 +102,12 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.False((await Run(gm, "roll", new { dice = "1d20" })).IsError);
             Assert.False((await Run(gm, "list_elements", new { mapId })).IsError);
             Assert.False((await Run(gm, "set_property", new { parentId = "game", name = "weather", value = "rain" })).IsError);
+
+            // ...but not the game's settings, which update_game_settings would refuse.
+            var setting = await Run(gm, "set_property", new { parentId = "game", name = "disallowPlayerLayouts", value = "true" });
+            Assert.True(setting.IsError);
+            Assert.Contains("may not change this game", setting.Text);
+            Assert.DoesNotContain(StoredProperties(gameId), p => p.Name == "disallowPlayerLayouts");
         }
 
         [Fact]

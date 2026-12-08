@@ -50,7 +50,9 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ChangesGame => true;
         public string Description =>
             "GM only. Changes an action: its name, description, hook or steps (written as " + CreateActionTool.GuideUrl +
-            " says). Only what you give changes. Its id comes from list_actions or create_action.";
+            " says). Only what you give changes. Its id comes from list_actions or create_action. Changing the hook, " +
+            "its filter or the steps of an action that's on switches it off: enable_action turns it back on, only when " +
+            "the user asked for it.";
         public JsonObject InputSchema
         {
             get
@@ -91,13 +93,29 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("Nothing to change.");
 
             var action = await AgentActions.GetAsync(context, id);
+            // What runs, and when, changing on an action that's on would run the new steps at once with nobody
+            // having looked at them: switched off, as create_action makes them.
+            var whatRunsChanges =
+                (content != null && content != action.Content) ||
+                (hook != null && (Hook)hook.Value != action.Hook) ||
+                (hookFilter != null && hookFilter != (action.HookFilter ?? string.Empty));
+            var switchedOff = whatRunsChanges && action.IsEnabled;
             if (content != null) action.Content = content;
             if (name != null) action.Name = name;
             if (description != null) action.Description = description;
             if (hook != null) action.Hook = (Hook)hook.Value;
             if (hookFilter != null) action.HookFilter = hookFilter;
+            if (switchedOff) action.IsEnabled = false;
             await AgentActions.SaveAsync(context, action);
-            return AgentToolResult.Json(new { id, call = AgentActions.Call(action), enabled = action.IsEnabled });
+            return AgentToolResult.Json(new
+            {
+                id,
+                call = AgentActions.Call(action),
+                enabled = action.IsEnabled,
+                note = switchedOff
+                    ? "Its hook or steps changed, so it's switched off now: enable_action turns it back on, if the user wants it running."
+                    : null,
+            });
         }
     }
 

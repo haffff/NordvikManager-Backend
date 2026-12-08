@@ -60,7 +60,7 @@ namespace NordvikManager.Services.Agents
                 return AgentToolResult.Error(off);
             if (tool.ChangesGame && !switches.GameChanges)
                 return AgentToolResult.Error(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
-            var context = new AgentToolContext(call, mediator, lobby);
+            var context = new AgentToolContext(call, mediator, lobby, switches.GameChanges);
 
             AgentToolResult result;
             try

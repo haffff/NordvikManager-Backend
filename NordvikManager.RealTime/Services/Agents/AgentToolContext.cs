@@ -14,12 +14,18 @@ namespace NordvikManager.Services.Agents
     /// <summary>What a running tool may use: the call, a mediator of its own scope, and the game's lobby.</summary>
     public sealed class AgentToolContext
     {
-        public AgentToolContext(AgentCall call, IMediator mediator, GameLobby? lobby)
+        public AgentToolContext(AgentCall call, IMediator mediator, GameLobby? lobby, bool gameChangesAllowed = true)
         {
             Call = call;
             Mediator = mediator;
             Lobby = lobby;
+            GameChangesAllowed = gameChangesAllowed;
         }
+
+        /// <summary>The game's "AIs may change this game" switch. Tools marked ChangesGame are refused before
+        /// they run while it's off; a play tool that can also reach the game's settings (set_property on
+        /// the game) checks it itself.</summary>
+        public bool GameChangesAllowed { get; }
 
         public AgentCall Call { get; }
         public IMediator Mediator { get; }
