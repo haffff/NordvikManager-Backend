@@ -17,7 +17,7 @@ namespace NordvikManager.Application.Commands.Layouts.GetLayouts
         public async override Task<List<LayoutDTO>> Handle(GetLayoutsCommand request, CancellationToken cancellationToken)
         {
             await base.Handle(request, cancellationToken);
-            var game = dbContext.Games.Include(x => x.Layouts).FirstOrDefault(x => x.Id == request.GameID);
+            var game = dbContext.Games.Include(x => x.Layouts).Include(x => x.Players).FirstOrDefault(x => x.Id == request.GameID);
 
             if (game == null || request.Player == null)
             {
@@ -25,6 +25,8 @@ namespace NordvikManager.Application.Commands.Layouts.GetLayouts
             }
 
             var itemsQuery = game.Layouts.WithPermission(request.Player.Id ?? Guid.Empty);
+            List<Guid> PlayersOf(Guid layoutId) =>
+                game.Players.Where(p => p.LayoutId == layoutId).Select(p => p.Id).ToList();
 
             if (request.Flat)
             {
@@ -34,6 +36,7 @@ namespace NordvikManager.Application.Commands.Layouts.GetLayouts
                     Name = x.Name,
                     Default = x.Default,
                     GameModelId = x.GameModelId,
+                    PlayerIds = PlayersOf(x.Id),
                 }).ToList();
             }
             else
@@ -42,6 +45,7 @@ namespace NordvikManager.Application.Commands.Layouts.GetLayouts
                 {
                     var dto = mapper.Map<LayoutDTO>(x);
                     dto.Permission = x.GetPermission(request.Player.Id ?? Guid.Empty);
+                    dto.PlayerIds = PlayersOf(x.Id);
                     return dto;
                 }).ToList();
             }

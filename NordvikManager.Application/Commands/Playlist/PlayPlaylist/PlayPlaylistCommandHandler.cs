@@ -36,12 +36,12 @@ namespace NordvikManager.Application.Commands.Playlist.PlayPlaylist
             // Only the settings and track ids: loading the tracks would read their file bytes.
             var playlist = await dbContext.Playlists
                 .Where(p => p.Id == request.PlaylistId && p.GameId == request.GameId)
-                .Select(p => new { p.Mode, p.Shuffle, p.Repeat, p.Volume, TrackIds = p.Resources.Select(r => r.Id).ToList(), TrackVolumes = p.Resources.Where(r => r.Volume != null).Select(r => new { r.Id, r.Volume }).ToList() })
+                .Select(p => new { p.Mode, p.Shuffle, p.Repeat, p.Volume, p.HideTrackNames, Tracks = p.Resources.Select(r => new { r.Id, r.Name }).ToList(), TrackVolumes = p.Resources.Where(r => r.Volume != null).Select(r => new { r.Id, r.Volume }).ToList() })
                 .FirstOrDefaultAsync(cancellationToken);
 
             Guard.NotFound(playlist, "Playlist", request.PlaylistId);
 
-            var order = playlist.TrackIds;
+            var order = playlist.Tracks.Select(t => t.Id).ToList();
 
             if (order.Count == 0)
                 return new PlayPlaylistResult { Response = CommandResponse.NoResource };
@@ -59,6 +59,8 @@ namespace NordvikManager.Application.Commands.Playlist.PlayPlaylist
                 TrackOrder = order,
                 Volume = playlist.Volume,
                 TrackVolumes = playlist.TrackVolumes.ToDictionary(t => t.Id, t => t.Volume!.Value),
+                HideTrackNames = playlist.HideTrackNames,
+                TrackNames = playlist.Tracks.ToDictionary(t => t.Id, t => t.Name),
             };
         }
     }

@@ -75,12 +75,12 @@ namespace NordvikManager.Tests.Controllers
         }
 
         // A player connected to the lobby; the list fills with what they're sent.
-        private static List<WebSocketCommand> Listener(GameLobby lobby)
+        private static List<WebSocketCommand> Listener(GameLobby lobby, bool gm = false)
         {
             var sent = new List<WebSocketCommand>();
             var connection = new Mock<IPlayerConnection>();
             connection.Setup(c => c.SendMessageToPlayer(It.IsAny<object>())).Callback<object>(m => { if (m is WebSocketCommand c) sent.Add(c); }).ReturnsAsync(true);
-            lobby.ConnectedPlayers[new PlayerDTO { Id = Guid.NewGuid(), Name = "Listener" }] = new List<IPlayerConnection> { connection.Object };
+            lobby.ConnectedPlayers[new PlayerDTO { Id = Guid.NewGuid(), Name = gm ? "GM" : "Listener", IsOwner = gm }] = new List<IPlayerConnection> { connection.Object };
             return sent;
         }
 
@@ -132,6 +132,19 @@ namespace NordvikManager.Tests.Controllers
                 case "AddPlaylist": Assert.NotNull(ok.Value); break;
                 default: Assert.Equal(CommandResponse.Ok, ok.Value); break;
             }
+        }
+
+        [Fact]
+        public async Task UpdatePlaylist_PassesTheLoopedSounds_OrNoneWhenNotGiven()
+        {
+            var rain = Guid.NewGuid();
+            _mediator.Setup(m => m.Send(It.IsAny<UpdatePlaylistCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(CommandResponse.Ok);
+
+            await _controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = Guid.NewGuid(), Name = "Storm", Description = "", LoopedResourceIds = new List<Guid> { rain } });
+            await _controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = Guid.NewGuid(), Name = "Storm", Description = "" });
+
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.LoopedResourceIds != null && c.LoopedResourceIds.SequenceEqual(new[] { rain })), It.IsAny<CancellationToken>()), Times.Once);
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.LoopedResourceIds == null), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -312,6 +325,41 @@ namespace NordvikManager.Tests.Controllers
             Assert.Equal(nextOrder, state.TrackOrder);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangingTrack_ResumesAPausedPlaylist_AndSaysWhichWay(bool back)
+        {
+            var (lobby, controller) = WithLobby();
+            var playlistId = Guid.NewGuid();
+            var order = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState { PlaylistId = playlistId, TrackOrder = order, CurrentTrackIndex = 1, IsPaused = true };
+            var index = back ? 0 : 2;
+            _mediator.Setup(m => m.Send(It.Is<AdvancePlaylistTrackCommand>(c => c.Back == back), It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(new AdvancePlaylistTrackResult { Response = CommandResponse.Ok, NextTrackOrder = order, NextTrackIndex = index, NextTrackId = order[index] });
+            var request = new PlaylistIdRequest { PlaylistId = playlistId, FromTrackIndex = 1 };
+
+            var result = back
+                ? await controller.PreviousTrack(Guid.NewGuid(), request)
+                : await controller.AdvanceTrack(Guid.NewGuid(), request);
+
+            Assert.IsType<OkObjectResult>(result);
+            Assert.Equal(index, lobby.ActivePlaylistPlaybacks[playlistId].CurrentTrackIndex);
+            Assert.False(lobby.ActivePlaylistPlaybacks[playlistId].IsPaused);
+        }
+
+        [Fact]
+        public async Task PreviousTrack_DoesNothing_ForAConcurrentPlaylist()
+        {
+            var (lobby, controller) = WithLobby();
+            var playlistId = Guid.NewGuid();
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState { PlaylistId = playlistId, Mode = PlaybackMode.Concurrent };
+
+            await controller.PreviousTrack(Guid.NewGuid(), new PlaylistIdRequest { PlaylistId = playlistId });
+
+            _mediator.Verify(m => m.Send(It.IsAny<AdvancePlaylistTrackCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
         // =========================================================================
         // GetCurrentPlayback
         // =========================================================================
@@ -359,6 +407,91 @@ namespace NordvikManager.Tests.Controllers
             Assert.Equal(0.4, lobby.ActivePlaylistPlaybacks[playlistId].Volume);
             var volume = Assert.Single(sent, c => c.Command == WebSocketCommandNames.PlaylistVolume);
             Assert.Equal((playlistId, 0.4), (volume.Data["playlistId"]!.ToObject<Guid>(), volume.Data["volume"]!.ToObject<double>()));
+        }
+
+        [Fact]
+        public async Task UpdatePlaylist_HidingTrackNames_TakesThemAwayWhileItPlays()
+        {
+            var (lobby, controller) = WithLobby();
+            var sent = Listener(lobby);
+            var (playlistId, track) = (Guid.NewGuid(), Guid.NewGuid());
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState
+            {
+                PlaylistId = playlistId, TrackOrder = { track }, TrackNames = { [track] = "Final boss" },
+            };
+            Assert.Equal(new[] { "Final boss" }, lobby.ActivePlaylistPlaybacks[playlistId].NowPlaying(runsGame: false));
+            _mediator.Setup(m => m.Send(It.IsAny<UpdatePlaylistCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(CommandResponse.Ok);
+
+            await controller.UpdatePlaylist(Guid.NewGuid(), new UpdatePlaylistRequest { Id = playlistId, Name = "Boss", Description = "", HideTrackNames = true });
+
+            _mediator.Verify(m => m.Send(It.Is<UpdatePlaylistCommand>(c => c.HideTrackNames == true), It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Empty(lobby.ActivePlaylistPlaybacks[playlistId].NowPlaying(runsGame: false));
+            Assert.Empty(Assert.Single(sent, c => c.Command == WebSocketCommandNames.PlaylistNowPlaying).Data["nowPlaying"]!);
+            // The GM still sees what plays.
+            Assert.Equal(new[] { "Final boss" }, lobby.ActivePlaylistPlaybacks[playlistId].NowPlaying(runsGame: true));
+        }
+
+        // Hidden names: a player's client gets the track playing now and nothing of what comes
+        // next; the GM's gets the order and the names.
+        [Fact]
+        public async Task AdvanceTrack_WithHiddenNames_SendsPlayersOnlyTheTrackPlayingNow()
+        {
+            var (lobby, controller) = WithLobby();
+            var toPlayer = Listener(lobby);
+            var toGm = Listener(lobby, gm: true);
+            var playlistId = Guid.NewGuid();
+            var order = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState
+            {
+                PlaylistId = playlistId, Mode = PlaybackMode.Sequential, TrackOrder = order, CurrentTrackIndex = 0, HideTrackNames = true,
+                TrackNames = { [order[0]] = "Tavern", [order[1]] = "Ambush", [order[2]] = "Final boss" },
+            };
+            SetupPlayer(_mediator, new PlayerDTO { Id = Guid.NewGuid(), Name = "GM", IsOwner = true });
+            _mediator.Setup(m => m.Send(It.IsAny<AdvancePlaylistTrackCommand>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AdvancePlaylistTrackResult { Response = CommandResponse.Ok, NextTrackOrder = order, NextTrackIndex = 1, NextTrackId = order[1], NextTrackName = "Ambush" });
+
+            await controller.AdvanceTrack(Guid.NewGuid(), new PlaylistIdRequest { PlaylistId = playlistId });
+
+            var player = Assert.Single(toPlayer, c => c.Command == WebSocketCommandNames.PlaylistTrackChange).Data;
+            Assert.Equal(order[1], player["trackId"]!.ToObject<Guid>());
+            Assert.Equal(new[] { order[1] }, player["trackOrder"]!.ToObject<List<Guid>>());
+            Assert.Equal(0, player["trackIndex"]!.ToObject<int>());
+            Assert.Empty(player["nowPlaying"]!);
+
+            var gm = Assert.Single(toGm, c => c.Command == WebSocketCommandNames.PlaylistTrackChange).Data;
+            Assert.Equal(order, gm["trackOrder"]!.ToObject<List<Guid>>());
+            Assert.Equal(1, gm["trackIndex"]!.ToObject<int>());
+            Assert.Equal(new[] { "Ambush" }, gm["nowPlaying"]!.ToObject<List<string>>());
+        }
+
+        [Fact]
+        public void PlaybackMessage_ConcurrentWithHiddenNames_KeepsEveryTrack_ForPlayersToo()
+        {
+            var order = new List<Guid> { Guid.NewGuid(), Guid.NewGuid() };
+            var state = new PlaylistPlaybackState { Mode = PlaybackMode.Concurrent, TrackOrder = order, HideTrackNames = true, TrackNames = { [order[0]] = "Rain" } };
+
+            var forPlayer = Newtonsoft.Json.Linq.JObject.FromObject(state.ToMessage(runsGame: false));
+
+            Assert.Equal(order, forPlayer["trackOrder"]!.ToObject<List<Guid>>());
+            Assert.Empty(forPlayer["nowPlaying"]!);
+            Assert.Equal(new[] { "Rain" }, Newtonsoft.Json.Linq.JObject.FromObject(state.ToMessage(runsGame: true))["nowPlaying"]!.ToObject<List<string>>());
+        }
+
+        [Fact]
+        public async Task PreviousTrack_WithNothingToGoBackTo_KeepsThePlaylistPlaying()
+        {
+            var (lobby, controller) = WithLobby();
+            var sent = Listener(lobby);
+            var playlistId = Guid.NewGuid();
+            lobby.ActivePlaylistPlaybacks[playlistId] = new PlaylistPlaybackState { PlaylistId = playlistId, Mode = PlaybackMode.Sequential };
+            SetupPlayer(_mediator, new PlayerDTO { Id = Guid.NewGuid(), Name = "GM", IsOwner = true });
+            _mediator.Setup(m => m.Send(It.IsAny<AdvancePlaylistTrackCommand>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AdvancePlaylistTrackResult { Response = CommandResponse.Ok, Unchanged = true });
+
+            await controller.PreviousTrack(Guid.NewGuid(), new PlaylistIdRequest { PlaylistId = playlistId });
+
+            Assert.True(lobby.ActivePlaylistPlaybacks.ContainsKey(playlistId));
+            Assert.DoesNotContain(sent, c => c.Command == WebSocketCommandNames.PlaylistStop);
         }
 
         [Fact]

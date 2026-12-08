@@ -1,6 +1,5 @@
 using NordvikManager.Application.Commands.Game.Player.GetPlayer;
 using NordvikManager.Application.Commands.Playlist.AddPlaylist;
-using NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack;
 using NordvikManager.Application.Commands.Playlist.DeletePlaylist;
 using NordvikManager.Application.Commands.Playlist.GetPlaylists;
 using NordvikManager.Application.Commands.Playlist.PausePlaylist;
@@ -71,6 +70,7 @@ namespace NordvikManager.Api.Endpoints
                 Kind        = request.Kind,
                 ResourceIds = request.ResourceIds,
                 Volume      = request.Volume,
+                HideTrackNames = request.HideTrackNames,
                 TreeParentId = request.TreeParentId,
             });
 
@@ -91,6 +91,7 @@ namespace NordvikManager.Api.Endpoints
                 GameId      = gameId,
                 Player      = playerResult.Player,
                 PlaylistId  = request.Id,
+                LoopedResourceIds = request.LoopedResourceIds,
                 Name        = request.Name,
                 Description = request.Description,
                 Mode        = request.Mode,
@@ -99,6 +100,7 @@ namespace NordvikManager.Api.Endpoints
                 Kind        = request.Kind,
                 ResourceIds = request.ResourceIds,
                 Volume      = request.Volume,
+                HideTrackNames = request.HideTrackNames,
             });
 
             // Playing now: everyone hears the new volume straight away.
@@ -108,6 +110,16 @@ namespace NordvikManager.Api.Endpoints
                 playing.Volume = Math.Clamp(request.Volume.Value, 0, 1);
                 await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistVolume,
                     new { playlistId = request.Id, volume = playing.Volume });
+            }
+
+            // Playing now: the names show or go straight away, without waiting for the next track.
+            if (result == CommandResponse.Ok && request.HideTrackNames is bool hide
+                && _lobbyService.GetLobby(gameId)?.ActivePlaylistPlaybacks.TryGetValue(request.Id, out var shown) == true
+                && shown.HideTrackNames != hide)
+            {
+                shown.HideTrackNames = hide;
+                await _lobbyService.GetLobby(gameId)!.SendToEachAsync(WebSockets.Core.WebSocketCommandNames.PlaylistNowPlaying,
+                    runsGame => new { playlistId = request.Id, nowPlaying = shown.NowPlaying(runsGame) });
             }
 
             await NotifyPlaylistChange(gameId, playerResult.Player, "update", request.Id);
@@ -200,59 +212,26 @@ namespace NordvikManager.Api.Endpoints
         }
 
         [ApiRoute("POST", "api/Playlist/AdvanceTrack")]
-        public async Task<ApiResult> AdvanceTrack(User? user, Guid gameId, PlaylistIdRequest request)
+        public Task<ApiResult> AdvanceTrack(User? user, Guid gameId, PlaylistIdRequest request)
+            => ChangeTrack(user, gameId, request, back: false);
+
+        [ApiRoute("POST", "api/Playlist/PreviousTrack")]
+        public Task<ApiResult> PreviousTrack(User? user, Guid gameId, PlaylistIdRequest request)
+            => ChangeTrack(user, gameId, request, back: true);
+
+        private async Task<ApiResult> ChangeTrack(User? user, Guid gameId, PlaylistIdRequest request, bool back)
         {
             var playerResult = await GetPlayerIfExists(gameId, user);
             if (playerResult?.Player == null)
                 return ApiResult.BadRequest();
 
-            var lobby = _lobbyService.GetLobby(gameId);
-            if (lobby == null || !lobby.ActivePlaylistPlaybacks.TryGetValue(request.PlaylistId, out var state))
-                return ApiResult.Ok(new { ended = true });
-
-            // Idempotency guard: if the caller's assumed current-track-index no longer
-            // matches the authoritative in-memory state, someone else already advanced
-            // this playlist (e.g. a second GM tab reacting to the same track ending) —
-            // no-op rather than skip a track ahead.
-            if (request.FromTrackIndex.HasValue && request.FromTrackIndex.Value != state.CurrentTrackIndex)
-                return ApiResult.Ok(new { ended = false, skipped = true });
-
-            var result = await mediator.Send(new AdvancePlaylistTrackCommand
-            {
-                GameId = gameId,
-                Player = playerResult.Player,
-                PlaylistId = request.PlaylistId,
-                CurrentTrackOrder = state.TrackOrder,
-                CurrentTrackIndex = state.CurrentTrackIndex,
-                Shuffle = state.Shuffle,
-                Repeat = state.Repeat,
-            });
+            var result = await _playbackService.ChangeTrackAsync(mediator, _lobbyService.GetLobby(gameId), playerResult.Player,
+                request.PlaylistId, back, request.FromTrackIndex);
 
             if (result.Response != CommandResponse.Ok)
                 return ApiResult.Ok(new { response = result.Response });
-
-            if (result.Ended)
-            {
-                lobby.ActivePlaylistPlaybacks.TryRemove(request.PlaylistId, out _);
-                await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistStop,
-                    new { playlistId = request.PlaylistId });
-            }
-            else
-            {
-                state.TrackOrder = result.NextTrackOrder;
-                state.CurrentTrackIndex = result.NextTrackIndex;
-                state.CurrentTrackStartedAtUtc = DateTime.UtcNow;
-
-                await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistTrackChange, new
-                {
-                    playlistId = request.PlaylistId,
-                    trackId = result.NextTrackId,
-                    trackIndex = state.CurrentTrackIndex,
-                    trackOrder = state.TrackOrder,
-                    currentTrackStartedAtUtc = state.CurrentTrackStartedAtUtc,
-                });
-            }
-
+            if (result.Skipped)
+                return ApiResult.Ok(new { ended = false, skipped = true });
             return ApiResult.Ok(new { ended = result.Ended });
         }
 
@@ -266,7 +245,8 @@ namespace NordvikManager.Api.Endpoints
             // Deliberately bypasses MediatR — direct read of in-memory GameLobby state,
             // no DB/business logic involved, mirroring the CmdDebugModeGet precedent.
             var lobby = _lobbyService.GetLobby(gameId);
-            var data = lobby?.ActivePlaylistPlaybacks.Values.Select(s => s.ToMessage()).ToList() ?? new();
+            var runsGame = lobby != null && await lobby.RunsGameAsync(playerResult.Player);
+            var data = lobby?.ActivePlaylistPlaybacks.Values.Select(s => s.ToMessage(runsGame)).ToList() ?? new();
 
             return ApiResult.Ok(data);
         }

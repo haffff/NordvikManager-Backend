@@ -47,5 +47,29 @@ namespace NordvikManager.WebSockets
         /// the server decides this — ChatHandler overwrites whatever a client sent.</summary>
         [JsonProperty("isTemplate")]
         public bool IsTemplate { get; set; }
+
+        /// <summary>Set by an AI tool (MCP, assistant); never read from a client's JSON.</summary>
+        [JsonIgnore]
+        public bool FromAgent { get; set; }
+
+        // Server code's chat text (the in-game assistant's answers): stored and shown as it is,
+        // never read as a slash command, with the VisibleTo/RecipientId the server set. Never from JSON.
+        [JsonIgnore]
+        public bool Verbatim { get; set; }
+
+        // Server code to run once the lobby has sent this command to the players (GameLobby.HandlePostCommand):
+        // an /ai question starts its answer only when the question is in the chat. Never from JSON.
+        [JsonIgnore]
+        public Action? AfterSent { get; set; }
+
+        /// <summary>Chat: sent by an AI on its player's behalf (or by an agent player). Only the
+        /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
+        [JsonProperty("viaAgent", DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool ViaAgent { get; set; }
+
+        /// <summary>Chat: the stored message's id, so a GM can delete it (chat_remove). Only the
+        /// server decides this — ChatHandler overwrites whatever a client sent.</summary>
+        [JsonProperty("messageId", NullValueHandling = NullValueHandling.Ignore)]
+        public Guid? MessageId { get; set; }
     }
 }

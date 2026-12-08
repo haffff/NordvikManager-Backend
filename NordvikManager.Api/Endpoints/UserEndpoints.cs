@@ -1,5 +1,6 @@
 using NordvikManager.Application.Commands.Player.BanUser;
 using NordvikManager.Application.Commands.Player.CheckUserBanned;
+using NordvikManager.Application.Commands.Player.GetBannedUsers;
 using NordvikManager.Application.Commands.Player.GetLocalPlayers;
 using NordvikManager.Application.Commands.Player.KickPlayer;
 using NordvikManager.Application.Commands.Player.RemoveUserPlayers;
@@ -133,10 +134,20 @@ namespace NordvikManager.Api.Endpoints
                 registerRequest.Username,
                 registerRequest.Email,
                 registerRequest.Password,
-                registerRequest.InviteCode);
+                registerRequest.InviteCode,
+                registerRequest.Altcha,
+                registerRequest.NmTrapField);
 
             if (success) return ApiResult.Ok(new { message });
             return ApiResult.BadRequest(new { message });
+        }
+
+        /// <summary>Central's signup puzzle for the GM app's register form (none: 404).</summary>
+        [ApiRoute("GET", "api/User/SignupChallenge", Anonymous = true)]
+        public async Task<ApiResult> SignupChallenge(ApiContext context)
+        {
+            var challenge = await _centralServer.GetSignupChallengeAsync();
+            return challenge is { } found ? ApiResult.Ok(found) : ApiResult.NotFound();
         }
 
         [ApiRoute("GET", "api/User/CheckRegistrationKey", Anonymous = true)]
@@ -230,6 +241,15 @@ namespace NordvikManager.Api.Endpoints
 
             var result = await _mediator.Send(new GetLocalPlayersCommand { Page = page, Count = count });
             return ApiResult.Ok(result);
+        }
+
+        [ApiRoute("GET", "api/User/getbannedusers")]
+        public async Task<ApiResult> GetBannedUsers(ApiContext context)
+        {
+            var user = context.User;
+            if (user?.IsLocalAdmin != true) return ApiResult.Unauthorized();
+
+            return ApiResult.Ok(await _mediator.Send(new GetBannedUsersCommand()));
         }
 
         [ApiRoute("POST", "api/User/kickplayer")]

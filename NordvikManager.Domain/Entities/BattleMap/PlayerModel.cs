@@ -18,6 +18,14 @@ namespace NordvikManager.Domain.Entities.BattleMap
         public string? Name { get; set; }
         public string? Color { get; set; }
         public string? Image { get; set; }
+        /// <summary>An AI-driven player the GM made (no Central account; never joins over WebRTC).
+        /// It has its own permissions, set like any player's.</summary>
+        public bool IsAgent { get; set; }
+        /// <summary>For an agent player: the player who may drive it besides the GMs; null = GMs only.</summary>
+        public Guid? AgentOwnerPlayerId { get; set; }
+        /// <summary>The layout this player gets on joining, in place of the game's default; null = the default.
+        /// Not a foreign key: a removed layout leaves it pointing nowhere, which reads as the default.</summary>
+        public Guid? LayoutId { get; set; }
         public List<ResourceModel> Resources { get; set; }
         public GameModel Game { get; set; }
     }

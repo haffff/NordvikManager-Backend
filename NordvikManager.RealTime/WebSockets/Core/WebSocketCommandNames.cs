@@ -16,6 +16,8 @@
 
         // Admin  
         public const string PlayerKick = "player_kick";
+        /// <summary>A GM adds an AI-driven player: data { name, color?, ownerPlayerId? }; broadcast with the new player. Removed with player_kick.</summary>
+        public const string AgentPlayerAdd = "agent_player_add";
 
         // Actions  
         public const string ActionUpdate = "action_update";
@@ -37,7 +39,9 @@
         public const string LayoutUpdate = "layout_update";
         public const string LayoutRemove = "layout_remove";
         public const string LayoutAdd = "layout_add";
-        public const string LayoutForceChange = "layout_forcechange";        //Map
+        public const string LayoutForceChange = "layout_forcechange";
+        public const string LayoutAssign = "layout_assign";                  // { playerId, layoutId | null }: the layout a player gets on joining
+        //Map
         public const string MapChange = "map_change";
         public const string MapAdd = "map_add";
         public const string MapUpdate = "map_update";
@@ -80,6 +84,7 @@
         public const string PlaylistStop = "playlist_stop";
         public const string PlaylistTrackChange = "playlist_track_change";
         public const string PlaylistVolume = "playlist_volume";
+        public const string PlaylistNowPlaying = "playlist_now_playing";
 
         //Settings
         public const string SettingsGame = "settings_game";
@@ -162,6 +167,10 @@
 
         // Chat
         public const string CmdChatPush = "chat_push";
+        /// <summary>A GM deletes one chat message; data: its id.</summary>
+        public const string CmdChatRemove = "chat_remove";
+        /// <summary>A GM deletes the game's whole chat.</summary>
+        public const string CmdChatClear = "chat_clear";
 
         // Client UI (addon sandbox)
         public const string CmdShowView           = "view_show";
@@ -175,6 +184,11 @@
         // An action's outside request was refused (Send Request, Download Resource): to GMs,
         // { source: "action", addon, action, actionId, origin, reason }. The client logs it.
         public const string AddonNetworkNotice = "addon_network_notice";
+
+        // A card's sandbox (its CSP) blocked it from reaching an outside host, reported by the
+        // player's client: { cardId, origin, directive }. Goes to the game's event log only
+        // (SandboxReportHandler), answered to the sender alone.
+        public const string SandboxBlocked = "sandbox_blocked";
 
         // Debug / action engine
         public const string CmdDebugAction = "debug_action";

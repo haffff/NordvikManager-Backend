@@ -6,13 +6,14 @@ using NordvikManager.Infrastructure.Interfaces;
 
 namespace NordvikManager.Application.Commands.Chat.AddMessage
 {
-    internal class AddMessageCommandHandler : HandlerBase<AddMessageCommand, (CommandResponse, long)>
+    // Returns the stored message's id: it goes out with the message, so a GM can delete it.
+    internal class AddMessageCommandHandler : HandlerBase<AddMessageCommand, (CommandResponse, Guid)>
     {
         public AddMessageCommandHandler(IDbContext battleMapContext, IMapper mapper) : base(battleMapContext, mapper)
         {
         }
 
-        public async override Task<(CommandResponse, long)> Handle(AddMessageCommand request, CancellationToken cancellationToken)
+        public async override Task<(CommandResponse, Guid)> Handle(AddMessageCommand request, CancellationToken cancellationToken)
         {
             await base.Handle(request, cancellationToken);
             MessageModel model = new MessageModel()
@@ -22,7 +23,8 @@ namespace NordvikManager.Application.Commands.Chat.AddMessage
                 GameId = request.GameID,
                 PlayerId = request.PlayerId,
                 RecipientId = request.RecipientId,
-                IsTemplate = request.IsTemplate
+                IsTemplate = request.IsTemplate,
+                ViaAgent = request.ViaAgent
             };
 
             await dbContext.AddAsync(model);
@@ -39,7 +41,7 @@ namespace NordvikManager.Application.Commands.Chat.AddMessage
                     model.SetPermissions(playerId, Permission.Read);
             }
 
-            return (CommandResponse.Ok, 0);
+            return (CommandResponse.Ok, model.Id);
         }
     }
 }

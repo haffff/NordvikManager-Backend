@@ -75,6 +75,77 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.ToTable("Addons");
                 });
 
+            modelBuilder.Entity("NordvikManager.Domain.Entities.AgentTokenModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ActAsPlayerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CentralUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CentralUserId", "GameId");
+
+                    b.ToTable("AgentTokens");
+                });
+
+            modelBuilder.Entity("NordvikManager.Domain.Entities.AssistantSettingsModel", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Access")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ActAsPlayerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DailyLimitPerPlayer")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GameId");
+
+                    b.ToTable("AssistantSettings");
+                });
+
             modelBuilder.Entity("NordvikManager.Domain.Entities.BannedUserModel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -357,6 +428,9 @@ namespace NordvikManager.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("AgentOwnerPlayerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CentralServerUserId")
                         .HasColumnType("TEXT");
 
@@ -367,6 +441,12 @@ namespace NordvikManager.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Image")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAgent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("LayoutId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
@@ -518,6 +598,9 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.Property<Guid?>("RecipientId")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("ViaAgent")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.ToTable("Messages");
@@ -562,6 +645,9 @@ namespace NordvikManager.Infrastructure.Migrations
 
                     b.Property<Guid>("GameId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("HideTrackNames")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Kind")
                         .HasColumnType("INTEGER");

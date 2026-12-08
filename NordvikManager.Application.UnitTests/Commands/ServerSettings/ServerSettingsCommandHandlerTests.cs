@@ -285,5 +285,25 @@ namespace NordvikManager.Application.UnitTests.Commands.ServerSettings
 
             await Assert.ThrowsAsync<ServerSettingsLockedException>(() => SetRegistry("https://mine.example/addons.json"));
         }
+
+        private Task<ServerSettingsDTO> SetMcp(bool? enabled, bool? gmOnly) =>
+            new SetMcpServerSettingsCommandHandler(Db, Mapper, View())
+                .Handle(new SetMcpServerSettingsCommand { Enabled = enabled, GmOnly = gmOnly }, CancellationToken.None);
+
+        [Fact]
+        public async Task SetMcp_LeavesOutWhatIsNotGiven_SoRestrictingNeverSwitchesItOn()
+        {
+            await SetMcp(enabled: null, gmOnly: true);
+            Assert.False(_store.Load().Mcp.Enabled);
+            Assert.True(_store.Load().Mcp.GmOnly);
+
+            await SetMcp(enabled: true, gmOnly: null);
+            Assert.True(_store.Load().Mcp.Enabled);
+            Assert.True(_store.Load().Mcp.GmOnly);
+
+            await SetMcp(enabled: false, gmOnly: false);
+            Assert.False(_store.Load().Mcp.Enabled);
+            Assert.False(_store.Load().Mcp.GmOnly);
+        }
     }
 }

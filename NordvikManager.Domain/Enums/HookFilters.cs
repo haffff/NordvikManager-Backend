@@ -30,7 +30,7 @@ namespace NordvikManager.Enums
 
         /// <summary>Chat commands the chat handles itself (without "/"); they never reach actions.</summary>
         public static readonly IReadOnlySet<string> BuiltInChatCommands =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "r", "roll", "gr", "w", "gm", "help" };
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "r", "roll", "gr", "w", "gm", "help", "ai" };
 
         private static readonly Regex ChatCommandName = new("^[a-z0-9_-]{1," + MaxChatCommandLength + "}$", RegexOptions.Compiled);
 

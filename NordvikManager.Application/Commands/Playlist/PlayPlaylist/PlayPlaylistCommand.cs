@@ -23,5 +23,10 @@ namespace NordvikManager.Application.Commands.Playlist.PlayPlaylist
 
         /// <summary>Tracks with a volume of their own (file volume), by id.</summary>
         public Dictionary<Guid, double> TrackVolumes { get; set; } = new();
+
+        public bool HideTrackNames { get; set; }
+
+        /// <summary>The tracks' names, by id.</summary>
+        public Dictionary<Guid, string> TrackNames { get; set; } = new();
     }
 }

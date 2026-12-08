@@ -29,6 +29,8 @@ namespace NordvikManager.Application.UnitTests
         protected readonly Guid PlayerId = Guid.NewGuid();
         private readonly string _dbName = Guid.NewGuid().ToString();
         protected IServiceProvider TestServiceProvider { get; private set; }
+        /// <summary>The server's settings (server-settings.json), in memory: defaults until a test changes them.</summary>
+        protected readonly MemoryServerSettingsStore ServerSettings = new();
 
         protected HandlerTestBase()
         {
@@ -71,6 +73,20 @@ namespace NordvikManager.Application.UnitTests
 
         // Build a game that already has the player in its Players list so that
         // GenericAddHandler.CheckPermissions / ThrowIfNoPermission pass.
+        /// <summary>The game's AI switches (Settings → Game → AI), stored as the settings panel stores them.</summary>
+        protected void SwitchAi(Guid gameId, bool llms, bool aiPlayers)
+        {
+            foreach (var (name, on) in new[] { (NordvikManager.Application.Commands.Agent.AiSwitches.LlmsProperty, llms), (NordvikManager.Application.Commands.Agent.AiSwitches.AiPlayersProperty, aiPlayers) })
+            {
+                var existing = Db.Properties.FirstOrDefault(p => p.ParentID == gameId && p.Name == name);
+                if (existing != null)
+                    existing.Value = on ? "true" : "false";
+                else
+                    Db.Properties.Add(new NordvikManager.Domain.Entities.BattleMap.PropertyModel { Id = Guid.NewGuid(), ParentID = gameId, Name = name, Value = on ? "true" : "false", EntityName = "GameModel" });
+            }
+            Db.SaveChanges();
+        }
+
         protected GameModel BuildGame(Guid? gameId = null)
         {
             var id = gameId ?? Guid.NewGuid();

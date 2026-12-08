@@ -1,4 +1,5 @@
 using NordvikManager.Application.Commands.Chat.AddMessage;
+using NordvikManager.Application.Commands.Chat.RemoveMessages;
 using NordvikManager.Application.Commands.Player.GetGamePlayers;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Services.Interfaces;
@@ -24,14 +25,15 @@ namespace NordvikManager.Tests.WebSockets.Handlers
         private readonly PlayerDTO _oldBob = new() { Id = Guid.NewGuid(), Name = "Old Bob" };
         private readonly PlayerDTO _bob = new() { Id = Guid.NewGuid(), Name = "Bob" };
         private readonly List<AddMessageCommand> _stored = new();
+        private static readonly Guid StoredId = Guid.NewGuid();
 
         public ChatHandlerTests()
         {
             _mediator.Setup(m => m.Send(It.IsAny<GetGamePlayersCommand>(), It.IsAny<CancellationToken>()))
                      .ReturnsAsync(new List<PlayerDTO> { _gm, _alice, _oldBob, _bob });
             _mediator.Setup(m => m.Send(It.IsAny<AddMessageCommand>(), It.IsAny<CancellationToken>()))
-                     .Callback<IRequest<(CommandResponse, long)>, CancellationToken>((c, _) => _stored.Add((AddMessageCommand)c))
-                     .ReturnsAsync((CommandResponse.Ok, 0L));
+                     .Callback<IRequest<(CommandResponse, Guid)>, CancellationToken>((c, _) => _stored.Add((AddMessageCommand)c))
+                     .ReturnsAsync((CommandResponse.Ok, StoredId));
             _chat.Setup(c => c.ParseRollFromUser(It.IsAny<string>(), It.IsAny<string?>())).Returns("{\"type\":\"roll\"}");
             _handler = new ChatHandler(_mediator.Object, _chat.Object);
         }
@@ -278,6 +280,59 @@ namespace NordvikManager.Tests.WebSockets.Handlers
         {
             foreach (var command in new[] { "/gr", "/w", "/gm" })
                 Assert.Contains(command, ChatHandler.BuiltInCommands);
+        }
+
+        // ── GM clean-up ──────────────────────────────────────────────────────────
+
+        [Fact]
+        public async Task Push_CarriesTheStoredMessagesId_NotOneTheClientSent()
+        {
+            var command = new WebSocketCommand { Command = "chat_push", Data = new JValue("hi"), GameId = _gameId, MessageId = Guid.NewGuid() };
+
+            await _handler.Handle(command, _alice);
+
+            Assert.Equal(StoredId, command.MessageId);
+        }
+
+        [Fact]
+        public async Task Remove_AsksForThatMessageToBeDeleted()
+        {
+            RemoveMessagesCommand? sent = null;
+            _mediator.Setup(m => m.Send(It.IsAny<RemoveMessagesCommand>(), It.IsAny<CancellationToken>()))
+                     .Callback<IRequest<CommandResponse>, CancellationToken>((c, _) => sent = (RemoveMessagesCommand)c)
+                     .ReturnsAsync(CommandResponse.Ok);
+            var messageId = Guid.NewGuid();
+
+            var result = await _handler.Handle(new WebSocketCommand { Command = "chat_remove", Data = new JValue(messageId.ToString()), GameId = _gameId }, _gm);
+
+            Assert.Equal(CommandResponse.Ok, result);
+            Assert.Equal(messageId, sent!.MessageId);
+            Assert.Equal(_gameId, sent.GameID);
+            Assert.Same(_gm, sent.Player);
+        }
+
+        [Fact]
+        public async Task Remove_IsWrongArguments_WithoutAnId()
+        {
+            var result = await _handler.Handle(new WebSocketCommand { Command = "chat_remove", Data = new JValue("not an id"), GameId = _gameId }, _gm);
+
+            Assert.Equal(CommandResponse.WrongArguments, result);
+            _mediator.Verify(m => m.Send(It.IsAny<RemoveMessagesCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Clear_AsksForTheWholeChatToBeDeleted()
+        {
+            RemoveMessagesCommand? sent = null;
+            _mediator.Setup(m => m.Send(It.IsAny<RemoveMessagesCommand>(), It.IsAny<CancellationToken>()))
+                     .Callback<IRequest<CommandResponse>, CancellationToken>((c, _) => sent = (RemoveMessagesCommand)c)
+                     .ReturnsAsync(CommandResponse.Ok);
+
+            var result = await _handler.Handle(new WebSocketCommand { Command = "chat_clear", GameId = _gameId }, _gm);
+
+            Assert.Equal(CommandResponse.Ok, result);
+            Assert.Null(sent!.MessageId);
+            Assert.Equal(_gameId, sent.GameID);
         }
     }
 }

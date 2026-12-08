@@ -16,7 +16,7 @@
   },
   "filled": {
     "CanManage": false,
-    "CentralSessionId": "text157",
+    "CentralSessionId": "text161",
     "Color": null,
     "Id": "00000000-0000-0000-0000-000000000002",
     "Image": null,
@@ -24,8 +24,8 @@
     "IsOwner": false,
     "IsPublic": true,
     "LongDescription": null,
-    "Name": "text30",
-    "Password": "text31",
+    "Name": "text33",
+    "Password": "text34",
     "PasswordRequired": false,
     "ShortDescription": null
   },

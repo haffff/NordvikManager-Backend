@@ -1,3 +1,4 @@
+using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Guards;
 using NordvikManager.Domain.Enums;
@@ -21,6 +22,7 @@ namespace NordvikManager.Application.Commands.Player.KickPlayer
             Guard.Argument(player != null, nameof(request.PlayerId));
             Guard.Argument(!player.System, nameof(request.PlayerId));
 
+            dbContext.ReleaseAgentsOf(new[] { player.Id });
             dbContext.Players.Remove(player);
             dbContext.SaveChanges();
 

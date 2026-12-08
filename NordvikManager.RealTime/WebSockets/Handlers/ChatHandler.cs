@@ -1,4 +1,6 @@
 using NordvikManager.Application.Commands.Chat.AddMessage;
+using NordvikManager.Application.Commands.Chat.RemoveMessages;
+using NordvikManager.WebSockets.Core;
 using NordvikManager.Application.Commands.Player.GetGamePlayers;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Services.Interfaces;
@@ -18,6 +20,7 @@ namespace NordvikManager.WebSockets.Handlers
     {
         private IMediator mediator;
         private IChatService chatService;
+        private readonly NordvikManager.Services.Agents.IAssistantService? assistant;
 
         /// <summary>Slash commands handled here; any other "/name" goes to Hook.ChatCommand actions (see GameLobby).</summary>
         public static readonly IReadOnlySet<string> BuiltInCommands =
@@ -29,20 +32,32 @@ namespace NordvikManager.WebSockets.Handlers
             "/gr <dice> — roll only you and the GM see, e.g. /gr 1d20+5\n" +
             "/w <player> <text> — whisper to a player (the GM sees it too), e.g. /w Alice meet me at the inn\n" +
             "/gm <text> — message only the GM, e.g. /gm can I search the room?\n" +
+            "/ai <question> — ask the game's AI assistant (you and the GMs see it), e.g. /ai who's next?; /ai! answers for everyone\n" +
             "/c <command> — run a client command, e.g. /c Chat.SendMessage";
 
-        public ChatHandler(IMediator mediator, IChatService chatService)
+        public ChatHandler(IMediator mediator, IChatService chatService, NordvikManager.Services.Agents.IAssistantService? assistant = null)
         {
             this.chatService = chatService;
             this.mediator = mediator;
+            this.assistant = assistant;
         }
 
         public async Task<CommandResponse?> Handle(WebSocketCommand parsedMsg, PlayerDTO player)
         {
             switch (parsedMsg.Command)
             {
-                case @"chat_push":
+                case WebSocketCommandNames.CmdChatPush:
                     return await PushChatMessage(parsedMsg, player);
+                // GM clean-up (game Edit, checked by the handler); everyone's chat drops the messages.
+                case WebSocketCommandNames.CmdChatRemove:
+                    parsedMsg.MessageId = null;
+                    if (!Guid.TryParse(parsedMsg.Data?.ToString(), out var messageId))
+                        return CommandResponse.WrongArguments;
+                    return await mediator.Send(new RemoveMessagesCommand { GameID = parsedMsg.GameId ?? Guid.Empty, Player = player, MessageId = messageId });
+                case WebSocketCommandNames.CmdChatClear:
+                    parsedMsg.MessageId = null;
+                    parsedMsg.Data = JValue.CreateNull(); // nothing to carry; the lobby reads Data before broadcasting
+                    return await mediator.Send(new RemoveMessagesCommand { GameID = parsedMsg.GameId ?? Guid.Empty, Player = player });
                 default:
                     return null;
             }
@@ -54,32 +69,58 @@ namespace NordvikManager.WebSockets.Handlers
             // player sends is text, even JSON that looks like a template — the client
             // renders templates only when this flag is set.
             parsedMsg.IsTemplate = parsedMsg.FromServer;
+            parsedMsg.MessageId = null;
+            parsedMsg.ViaAgent = parsedMsg.FromAgent || player.IsAgent;
             if (!parsedMsg.IsTemplate && parsedMsg.Data != null && parsedMsg.Data.Type != JTokenType.String)
                 parsedMsg.Data = new JValue(parsedMsg.Data.ToString(Formatting.None));
 
-            if (parsedMsg.Data.ToString().StartsWith('/'))
+            NordvikManager.Services.Agents.AssistantQuestion? question = null;
+            if (!parsedMsg.Verbatim && parsedMsg.Data.ToString().StartsWith('/'))
             {
-                await ParseCommand(parsedMsg, player);
+                question = await ParseCommand(parsedMsg, player);
                 // Answers to the sender alone (help, mistakes) aren't chat: nothing to keep.
                 if (parsedMsg.OnlyToSender)
                     return CommandResponse.Ok;
             }
 
-            AddMessageCommand message = new AddMessageCommand();
+            CommandResponse response;
+            try
+            {
+                AddMessageCommand message = new AddMessageCommand();
 
-            message.Message = parsedMsg.Data.ToString();
-            message.PlayerId = player.Id ?? default;
-            message.GameID = parsedMsg.GameId ?? Guid.Empty;
-            message.RecipientId = parsedMsg.RecipientId;
-            message.VisibleTo = parsedMsg.VisibleTo;
-            message.IsTemplate = parsedMsg.IsTemplate;
+                message.Message = parsedMsg.Data.ToString();
+                message.PlayerId = player.Id ?? default;
+                message.GameID = parsedMsg.GameId ?? Guid.Empty;
+                message.RecipientId = parsedMsg.RecipientId;
+                message.VisibleTo = parsedMsg.VisibleTo;
+                message.IsTemplate = parsedMsg.IsTemplate;
+                message.ViaAgent = parsedMsg.ViaAgent;
 
-            (var response, _) = await mediator.Send(message);
+                Guid messageId;
+                (response, messageId) = await mediator.Send(message);
+                parsedMsg.MessageId = response == CommandResponse.Ok ? messageId : null;
+            }
+            catch
+            {
+                question?.Cancel();
+                throw;
+            }
+
+            // An /ai question is answered once it's in the chat (after the lobby sends it), so the
+            // answer never arrives before it; a question that wasn't kept is never answered.
+            if (question != null)
+            {
+                if (response == CommandResponse.Ok)
+                    parsedMsg.AfterSent = question.Start;
+                else
+                    question.Cancel();
+            }
 
             return response;
         }
 
-        private async Task ParseCommand(WebSocketCommand parsedMsg, PlayerDTO player)
+        // Returns the /ai question to answer once the message is kept, if it was one.
+        private async Task<NordvikManager.Services.Agents.AssistantQuestion?> ParseCommand(WebSocketCommand parsedMsg, PlayerDTO player)
         {
             string message = parsedMsg.Data.ToString() ?? string.Empty;
             string[] splitted = message.Split(" ");
@@ -137,10 +178,45 @@ namespace NordvikManager.WebSockets.Handlers
                 case "/help":
                     ReplyToSender(parsedMsg, HelpText);
                     break;
+                case "/ai":
+                case "/ai!":
+                    {
+                        // The question stays in the chat: for everyone with /ai!, else for the asker and the GMs.
+                        var publicly = splitted[0].Equals("/ai!", StringComparison.OrdinalIgnoreCase);
+                        if (assistant == null)
+                        {
+                            ReplyToSender(parsedMsg, "There's no AI assistant on this server.");
+                            break;
+                        }
+                        var question = await assistant.PrepareAsync(parsedMsg.GameId ?? Guid.Empty, player, rest, publicly);
+                        if (question.Refusal != null)
+                        {
+                            ReplyToSender(parsedMsg, question.Refusal);
+                            break;
+                        }
+                        // The question holds the asker's turn and one of the day's questions from here on:
+                        // anything going wrong before it's in the chat gives both back.
+                        try
+                        {
+                            if (!publicly)
+                            {
+                                var players = await GetPlayers(parsedMsg);
+                                MakePrivate(parsedMsg, player, player, Gms(players));
+                                parsedMsg.RecipientId = null;
+                            }
+                        }
+                        catch
+                        {
+                            question.Cancel();
+                            throw;
+                        }
+                        return question;
+                    }
                 default:
                     ReplyToSender(parsedMsg, "Wrong command");
                     break;
             }
+            return null;
         }
 
         private async Task<List<PlayerDTO>> GetPlayers(WebSocketCommand parsedMsg) =>

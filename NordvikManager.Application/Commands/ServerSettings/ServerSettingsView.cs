@@ -76,6 +76,19 @@ namespace NordvikManager.Application.Commands.ServerSettings
                     GmGameLimitMb = saved.Uploads.GmGameLimitMb,
                     PlayerLimitMb = saved.Uploads.PlayerLimitMb,
                 },
+                Assistant = new AssistantServerSettingsDTO
+                {
+                    BaseUrl = saved.Assistant.BaseUrl,
+                    Model = saved.Assistant.Model,
+                    HasApiKey = !string.IsNullOrEmpty(saved.Assistant.ApiKey),
+                    MaxToolRounds = saved.Assistant.MaxToolRounds,
+                    TimeoutSeconds = saved.Assistant.TimeoutSeconds,
+                },
+                Mcp = new McpServerSettingsDTO
+                {
+                    Enabled = saved.Mcp.Enabled,
+                    GmOnly = saved.Mcp.GmOnly,
+                },
             };
         }
     }

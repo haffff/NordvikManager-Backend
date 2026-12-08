@@ -52,6 +52,59 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         }
     }
 
+    public class UpdateElementStepDefinition : IActionStepDefinition
+    {
+        private const string Step = "UpdateElement";
+
+        public string Name => "Update Element";
+        public string Value => Step;
+        public IReadOnlyList<string> Keywords => new[] { "rotate", "resize", "scale", "hide", "show", "recolour", "color", "text", "layer", "token", "change element" };
+        public string Category => "Map";
+        public string Description => "Changes an element (a token, shape, picture or text): position, rotation, size, colour, text, " +
+            "whether it shows, who may see it, its layer. Only the fields given change. For a plain move players see " +
+            "glide, use Move Element. Also fires Element Updated — an action on that hook that updates the same element will loop.";
+        public string? Summary => "Update {ElementId}";
+        public Type DataType => typeof(UpdateElementStepData);
+
+        public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
+        {
+            var data = step.Data.ToObject<UpdateElementStepData>()!;
+            var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId);
+
+            // Only the keys given: the server merges them into the element (as the update_element tool sends).
+            var shape = new JObject();
+            if (Given(data.X)) shape["left"] = ElementStepHelper.ParseNumber(Step, "X", data.X!);
+            if (Given(data.Y)) shape["top"] = ElementStepHelper.ParseNumber(Step, "Y", data.Y!);
+            if (Given(data.Angle)) shape["angle"] = ElementStepHelper.ParseNumber(Step, "Angle", data.Angle!);
+            if (Given(data.Scale))
+            {
+                var scale = ElementStepHelper.ParseNumber(Step, "Scale", data.Scale!);
+                if (scale <= 0 || scale > 50)
+                    throw new ActionProcessException($"{Step}: 'Scale' must be above 0 and at most 50 (was {data.Scale}).");
+                shape["scaleX"] = scale;
+                shape["scaleY"] = scale;
+            }
+            if (Given(data.Color)) shape["fill"] = data.Color!.Trim();
+            if (data.Text != null && data.Text.Length > 0) shape["text"] = data.Text;
+            if (Given(data.Visible)) shape["visible"] = ElementStepHelper.ParseBool(Step, "Visible", data.Visible!);
+
+            var command = new JObject { ["id"] = elementId, ["object"] = shape.ToString(Formatting.None) };
+            if (Given(data.IsPublic)) command["isPublic"] = ElementStepHelper.ParseBool(Step, "IsPublic", data.IsPublic!);
+            if (Given(data.Layer)) command["layer"] = ElementStepHelper.ParseLayer(Step, data.Layer!);
+
+            if (shape.Count == 0 && command.Count == 2)
+                throw new ActionProcessException($"{Step}: nothing to change. Give at least one of X, Y, Angle, Scale, Color, Text, Visible, IsPublic, Layer.");
+
+            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
+            {
+                Command = WebSocketCommandNames.ElementUpdate,
+                Data = command,
+            }, Step);
+        }
+
+        private static bool Given(string? value) => !string.IsNullOrWhiteSpace(value);
+    }
+
     public class DeleteElementStepDefinition : IActionStepDefinition
     {
         public string Name => "Delete Element";
@@ -104,6 +157,32 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 
     internal static class ElementStepHelper
     {
+        /// <summary>The built-in layers by name (the Update Element step; the AI tools also know the game's own: AgentLayers).</summary>
+        public static readonly IReadOnlyDictionary<string, int> Layers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["map"] = -100,
+            ["grid"] = 0,
+            ["token"] = 100,
+        };
+
+        /// <summary>A layer by name (map, grid, token) or number.</summary>
+        public static int ParseLayer(string step, string value)
+        {
+            if (Layers.TryGetValue(value.Trim(), out var layer))
+                return layer;
+            if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+                return number;
+            throw new ActionProcessException($"{step}: 'Layer' value '{value}' is not map, grid, token or a layer number.");
+        }
+
+        /// <summary>true or false, any case ("True" is how a script's boolean arrives).</summary>
+        public static bool ParseBool(string step, string argument, string value)
+        {
+            if (bool.TryParse(value.Trim(), out var result))
+                return result;
+            throw new ActionProcessException($"{step}: '{argument}' value '{value}' is not true or false.");
+        }
+
         public static Guid ParseGuid(string step, string argument, string value)
         {
             if (string.IsNullOrWhiteSpace(value))

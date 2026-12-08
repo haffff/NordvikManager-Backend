@@ -13,11 +13,19 @@
 
   <ItemGroup>
     <PackageReference Include="Jint" Version="4.16.4" />
+    <!-- Checks the token files an AI writes. JsonSchema.Net 9+ is under the Open Source Maintenance
+         Fee EULA (not free for commercial use); 8.0.5 is the last MIT one. Do not upgrade. -->
+    <PackageReference Include="JsonSchema.Net" Version="[8.0.5]" />
     <!-- MediatR 13+ is commercial (a license key per installation); 11 is Apache-2.0. Do not upgrade. -->
     <PackageReference Include="MediatR" Version="[11.0.0]" />
     <PackageReference Include="MediatR.Extensions.Microsoft.DependencyInjection" Version="11.1.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="SocketIOClient" Version="4.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A copy of NordvikManager-Addons schemas/token.json, for TokenFileFormat (TokenFileFormatTests keeps them equal). -->
+    <EmbeddedResource Include="Services\Agents\TokenFiles\token.schema.json" LogicalName="NordvikManager.TokenFiles.token.schema.json" />
   </ItemGroup>
 
   <ItemGroup>

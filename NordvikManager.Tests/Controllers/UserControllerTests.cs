@@ -1,5 +1,6 @@
 using NordvikManager.Application.Commands.Player.GetLocalPlayers;
 using NordvikManager.Application.Commands.Player.BanUser;
+using NordvikManager.Application.Commands.Player.GetBannedUsers;
 using NordvikManager.Application.Commands.Player.KickPlayer;
 using NordvikManager.Application.Commands.Player.RemoveUserPlayers;
 using NordvikManager.Application.Commands.Player.UnbanUser;
@@ -104,13 +105,40 @@ namespace NordvikManager.Tests.Controllers
         public async Task Register_ReturnsOk_WhenCentralCreatesTheUser_BadRequestOtherwise(bool created)
         {
             var central = new Mock<ICentralServerService>();
-            central.Setup(x => x.RegisterAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            central.Setup(x => x.RegisterAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()))
                 .ReturnsAsync((created, created ? "User created successfully!" : "User already exists!"));
             var controller = CreateController(central);
 
             var result = await controller.Register(new RegisterRequest { Username = "user", Password = "pass", Email = "a@b.com", InviteCode = "code" });
 
             Assert.IsType(created ? typeof(OkObjectResult) : typeof(BadRequestObjectResult), result);
+        }
+
+        // Central's signup guard: the answer to its puzzle and the hidden field go on as they came.
+        [Fact]
+        public async Task Register_PassesTheSignupAnswerAndHiddenFieldToCentral()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.RegisterAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()))
+                .ReturnsAsync((true, "User created successfully!"));
+            var controller = CreateController(central);
+
+            await controller.Register(new RegisterRequest { Username = "user", Password = "pass", InviteCode = "", Altcha = "answer", NmTrapField = "" });
+
+            central.Verify(x => x.RegisterAsync("user", null, "pass", "", "answer", ""));
+        }
+
+        [Fact]
+        public async Task SignupChallenge_ReturnsCentralsPuzzle_NotFoundWithoutOne()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.SetupSequence(x => x.GetSignupChallengeAsync())
+                .ReturnsAsync(System.Text.Json.JsonDocument.Parse("{\"challenge\":\"abc\"}").RootElement)
+                .ReturnsAsync((System.Text.Json.JsonElement?)null);
+            var controller = CreateController(central);
+
+            Assert.IsType<OkObjectResult>(await controller.SignupChallenge());
+            Assert.IsType<NotFoundResult>(await controller.SignupChallenge());
         }
 
         [Fact]
@@ -132,6 +160,7 @@ namespace NordvikManager.Tests.Controllers
         private static readonly Dictionary<string, Func<UserController, Task<IActionResult>>> AdminActions = new()
         {
             ["Users"] = c => c.Users(1, 10),
+            ["GetBannedUsers"] = c => c.GetBannedUsers(),
             ["KickPlayer"] = c => c.KickPlayer(new KickPlayerRequest { PlayerId = Guid.NewGuid() }),
             ["RemoveUser"] = c => c.RemoveUser(new CentralUserRequest { CentralUserId = "central-id" }),
             ["UnbanUser"] = c => c.UnbanUser(new CentralUserRequest { CentralUserId = "central-id" }),
@@ -160,6 +189,18 @@ namespace NordvikManager.Tests.Controllers
 
             Assert.IsType<OkObjectResult>(await controller.Users(1, 10));
             Assert.IsType<BadRequestResult>(await controller.Users(0));
+        }
+
+        [Fact]
+        public async Task GetBannedUsers_ReturnsTheList_ToAnAdmin()
+        {
+            var mediator = new Mock<IMediator>();
+            var banned = new List<BannedUserDTO> { new BannedUserDTO { CentralServerUserId = "central-id" } };
+            mediator.Setup(x => x.Send(It.IsAny<GetBannedUsersCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(banned);
+            var controller = CreateController(mediatorMock: mediator, contextUser: AdminUser());
+
+            var result = Assert.IsType<OkObjectResult>(await controller.GetBannedUsers());
+            Assert.Same(banned, result.Value);
         }
 
         public static TheoryData<string> AdminCommandNames() => new() { "KickPlayer", "RemoveUser", "UnbanUser" };

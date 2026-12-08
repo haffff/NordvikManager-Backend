@@ -2,7 +2,7 @@
 
 namespace NordvikManager.Application.Commands.Chat.AddMessage
 {
-    public class AddMessageCommand : CommandBase<(CommandResponse, long)>
+    public class AddMessageCommand : CommandBase<(CommandResponse, Guid)>
     {
         public Guid PlayerId { get; set; }
         public string Message { get; set; }
@@ -13,5 +13,7 @@ namespace NordvikManager.Application.Commands.Chat.AddMessage
         public List<Guid>? VisibleTo { get; set; }
         /// <summary>Message is a server-made chat template, not player text.</summary>
         public bool IsTemplate { get; set; }
+        /// <summary>Sent by an AI on its player's behalf.</summary>
+        public bool ViaAgent { get; set; }
     }
 }

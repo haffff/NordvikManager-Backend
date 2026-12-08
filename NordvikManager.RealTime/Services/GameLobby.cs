@@ -115,11 +115,48 @@ namespace NordvikManager.Services.Implementations
         /// <summary>To the connected players who may edit the game (the owner and co-GMs).</summary>
         public async Task SendToGmsAsync(object message)
         {
+            foreach (var (connections, runsGame) in await WhoRunsTheGameAsync())
+                if (runsGame)
+                    _ = connections.SendMessageToPlayer(message);
+        }
+
+        /// <summary>
+        /// A command to every connected player, its data made for each: <paramref name="dataFor"/>
+        /// gets whether the recipient runs the game (the owner and co-GMs), for what only GMs see.
+        /// </summary>
+        public async Task SendToEachAsync(string command, Func<bool, object> dataFor)
+        {
+            foreach (var (connections, runsGame) in await WhoRunsTheGameAsync())
+            {
+                // Not awaited, as the other broadcasts: a player whose channel is busy with a big
+                // download must not hold up the message for the players after them.
+                _ = connections.SendMessageToPlayer(new WebSocketCommand
+                {
+                    Command = command,
+                    GameId = GameId,
+                    Result = WebSocketCommandNames.ResultOk,
+                    Data = JToken.FromObject(dataFor(runsGame)),
+                });
+            }
+        }
+
+        /// <summary>Each connected player's connections, and whether they run the game: all worked out
+        /// before anything is sent.</summary>
+        private async Task<List<(IEnumerable<IPlayerConnection> Connections, bool RunsGame)>> WhoRunsTheGameAsync()
+        {
             using var scope = serviceScopeFactory.CreateScope();
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            var result = new List<(IEnumerable<IPlayerConnection>, bool)>();
             foreach (var connected in ConnectedPlayers.ToList())
-                if (await CanEditGameAsync(connected.Key, mediator))
-                    await connected.Value.SendMessageToPlayer(message);
+                result.Add((connected.Value, await CanEditGameAsync(connected.Key, mediator)));
+            return result;
+        }
+
+        /// <summary>Whether the player runs the game: the owner, or a co-GM (Edit on the game).</summary>
+        public async Task<bool> RunsGameAsync(PlayerDTO player)
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            return await CanEditGameAsync(player, scope.ServiceProvider.GetRequiredService<IMediator>());
         }
 
         private async Task<bool> CanEditGameAsync(PlayerDTO player, IMediator mediator) =>
@@ -222,7 +259,7 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         private async Task<bool> TryHandleActionChatCommandAsync(WebSocketCommand message, PlayerDTO player)
         {
-            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String)
+            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String || message.Verbatim)
                 return false;
 
             var text = message.Data.ToString().Trim();
@@ -298,10 +335,16 @@ namespace NordvikManager.Services.Implementations
             await HandlePostCommand(player, webSocketCommand);
         }
 
-        public async Task HandleCommand(PlayerDTO player, WebSocketCommand message)
+        /// <summary>Runs a command as the player and broadcasts it; returns the processed command
+        /// (an error_* command with the reason when it was refused).</summary>
+        public async Task<WebSocketCommand> HandleCommand(PlayerDTO player, WebSocketCommand message)
         {
             WebSocketCommand webSocketCommand = await HandleWebSocketCommand(message, player);
-            await HandlePostCommand(player, webSocketCommand);
+            // An AI tool's answers meant for the sender alone (refusals, help, "no player named...")
+            // are the tool's result: they don't pop up in its player's open browser.
+            if (!(message.FromAgent && webSocketCommand.OnlyToSender))
+                await HandlePostCommand(player, webSocketCommand);
+            return webSocketCommand;
         }
 
         /// <summary>
@@ -338,6 +381,23 @@ namespace NordvikManager.Services.Implementations
         /// Broadcasts or routes a processed command to the appropriate connected players.
         /// </summary>
         public async Task HandlePostCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
+        {
+            try
+            {
+                await SendProcessedCommand(player, webSocketCommand);
+            }
+            finally
+            {
+                // Work waiting for this command to reach the players (an /ai answer after its question); once.
+                if (webSocketCommand?.AfterSent is { } afterSent)
+                {
+                    webSocketCommand.AfterSent = null;
+                    afterSent();
+                }
+            }
+        }
+
+        private async Task SendProcessedCommand(PlayerDTO player, WebSocketCommand webSocketCommand)
         {
             // Renamed from `mediator` to `cmdMediator` to avoid shadowing the instance field
             using var cmdScope = serviceScopeFactory.CreateScope();

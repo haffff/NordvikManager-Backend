@@ -23,7 +23,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Transfer
             seed.Playlists.Add(new PlaylistModel
             {
                 Id = boardId, GameId = GameId, Name = "Storm", Description = "", Kind = PlaylistKind.Soundboard,
-                Volume = 0.5, Repeat = false, LoopedResourceIds = new List<Guid> { rainId },
+                Volume = 0.5, HideTrackNames = true, Repeat = false, LoopedResourceIds = new List<Guid> { rainId },
                 Resources = new List<ResourceModel> { rain, thunder },
             });
             seed.SaveChanges();
@@ -47,6 +47,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Transfer
             Assert.Equal("Storm", copy.Name);
             Assert.Equal(PlaylistKind.Soundboard, copy.Kind);
             Assert.Equal(0.5, copy.Volume);
+            Assert.True(copy.HideTrackNames);
             Assert.False(copy.Repeat);
             Assert.Equal(new[] { rainId, thunderId }.OrderBy(x => x), copy.Resources.Select(x => x.Id).OrderBy(x => x));
             Assert.Equal(new[] { rainId }, copy.LoopedResourceIds);

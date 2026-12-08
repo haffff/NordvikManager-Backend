@@ -18,6 +18,8 @@ namespace NordvikManager.Application.Commands.Playlist.AddPlaylist
         /// <summary>0..1; full when not given.</summary>
         public double? Volume { get; set; }
 
+        public bool HideTrackNames { get; set; } = false;
+
         /// <summary>Soundboard: those of its sounds that loop (others are ignored).</summary>
         public List<Guid> LoopedResourceIds { get; set; } = new();
 

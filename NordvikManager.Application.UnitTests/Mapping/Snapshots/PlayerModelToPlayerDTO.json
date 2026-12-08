@@ -1,9 +1,11 @@
 {
   "emptyCollections": {
+    "AgentOwnerPlayerId": "00000000-0000-0000-0000-000000000010",
     "CentralServerUserId": "text5",
     "Color": "text7",
     "Id": "00000000-0000-0000-0000-000000000002",
     "Image": "text8",
+    "IsAgent": true,
     "IsOwner": null,
     "Name": "text6",
     "Permission": null,
@@ -11,10 +13,12 @@
     "System": true
   },
   "filled": {
+    "AgentOwnerPlayerId": "00000000-0000-0000-0000-000000000010",
     "CentralServerUserId": "text5",
     "Color": "text7",
     "Id": "00000000-0000-0000-0000-000000000002",
     "Image": "text8",
+    "IsAgent": true,
     "IsOwner": null,
     "Name": "text6",
     "Permission": null,
@@ -22,10 +26,12 @@
     "System": true
   },
   "fresh": {
+    "AgentOwnerPlayerId": null,
     "CentralServerUserId": null,
     "Color": null,
     "Id": "00000000-0000-0000-0000-000000000000",
     "Image": null,
+    "IsAgent": false,
     "IsOwner": null,
     "Name": null,
     "Permission": null,

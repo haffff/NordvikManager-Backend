@@ -93,6 +93,27 @@ namespace NordvikManager.Application.UnitTests.Commands.Elements
                 await Assert.ThrowsAsync<PermissionException>(() => Handler().Handle(cmd, CancellationToken.None));
         }
 
+        // GM only: everyone else gets no Read (None in the "everyone" row), the GMs keep theirs.
+        [Theory]
+        [InlineData(true, true, Permission.None)]
+        [InlineData(false, true, Permission.Read)]
+        [InlineData(true, false, Permission.Read)] // only who runs the game may hide things
+        public async Task Handle_GmOnly_HidesItFromEveryoneElse(bool gmOnly, bool runsTheGame, Permission everyone)
+        {
+            var game = BuildGame();
+            var map = SeedMap(game);
+            if (!runsTheGame)
+                PermissionsMock.Setup(p => p.CheckIfHasPermissions(PlayerId, It.Is<NordvikManager.Domain.Entities.Interfaces.IEntity>(e => e is GameModel), Permission.Edit))
+                    .Returns(false);
+            var cmd = new AddElementCommand { GameID = game.Id, Player = Player(), Dto = ValidDto(map.Id), GmOnly = gmOnly };
+
+            await Handler().Handle(cmd, CancellationToken.None);
+
+            var last = PermissionsMock.Invocations.Last(i => i.Method.Name == nameof(NordvikManager.Application.Services.IPermissionService.SetGenericPermissions));
+            Assert.Equal(everyone, last.Arguments[1]);
+            PermissionsMock.Verify(p => p.SetPermissions(PlayerId, It.IsAny<NordvikManager.Domain.Entities.Interfaces.IEntity>(), Permission.All), Times.Once);
+        }
+
         [Fact]
         public async Task Handle_ValidRequest_CreatesElementWithParsedDetails()
         {

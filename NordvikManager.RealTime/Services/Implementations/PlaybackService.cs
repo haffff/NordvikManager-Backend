@@ -1,6 +1,10 @@
+using NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack;
 using NordvikManager.Application.Commands.Playlist.PausePlaylist;
 using NordvikManager.Application.Commands.Playlist.PlayPlaylist;
 using NordvikManager.Application.Commands.Playlist.StopPlaylist;
+using NordvikManager.Application.Commands.Soundboard.GetSoundPlayback;
+using NordvikManager.Application.Commands.Soundboard.PlaySound;
+using NordvikManager.Application.Commands.Soundboard.StopSound;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Services.Interfaces;
@@ -25,7 +29,7 @@ namespace NordvikManager.Services.Implementations
                 existing.IsPaused = false;
                 existing.CurrentTrackStartedAtUtc = DateTime.UtcNow;
 
-                await BroadcastPlaylist(lobby, player, WebSocketCommandNames.PlaylistPlay, existing.ToMessage());
+                await lobby.SendToEachAsync(WebSocketCommandNames.PlaylistPlay, existing.ToMessage);
 
                 return CommandResponse.Ok;
             }
@@ -51,10 +55,12 @@ namespace NordvikManager.Services.Implementations
                     CurrentTrackStartedAtUtc = DateTime.UtcNow,
                     Volume = result.Volume,
                     TrackVolumes = result.TrackVolumes,
+                    TrackNames = result.TrackNames,
+                    HideTrackNames = result.HideTrackNames,
                 };
                 lobby.ActivePlaylistPlaybacks[playlistId] = state;
 
-                await BroadcastPlaylist(lobby, player, WebSocketCommandNames.PlaylistPlay, state.ToMessage());
+                await lobby.SendToEachAsync(WebSocketCommandNames.PlaylistPlay, state.ToMessage);
             }
 
             return result.Response;
@@ -98,6 +104,119 @@ namespace NordvikManager.Services.Implementations
 
             return result;
         }
+
+        public async Task<TrackChangeResult> ChangeTrackAsync(IMediator mediator, GameLobby? lobby, PlayerDTO player, Guid playlistId, bool back, int? fromTrackIndex = null)
+        {
+            if (lobby == null || !lobby.ActivePlaylistPlaybacks.TryGetValue(playlistId, out var state))
+                return new TrackChangeResult { Ended = true };
+
+            // Idempotency guard: if the caller's assumed current-track-index no longer
+            // matches the authoritative in-memory state, someone else already advanced
+            // this playlist (e.g. a second GM tab reacting to the same track ending) —
+            // no-op rather than skip a track ahead.
+            if (fromTrackIndex.HasValue && fromTrackIndex.Value != state.CurrentTrackIndex)
+                return new TrackChangeResult { Skipped = true };
+
+            // Concurrent playlists play all their tracks at once: there is no next or previous.
+            if (state.Mode == PlaybackMode.Concurrent)
+                return new TrackChangeResult { Skipped = true };
+
+            var result = await mediator.Send(new AdvancePlaylistTrackCommand
+            {
+                GameId = lobby.GameId,
+                Player = player,
+                PlaylistId = playlistId,
+                CurrentTrackOrder = state.TrackOrder,
+                CurrentTrackIndex = state.CurrentTrackIndex,
+                Shuffle = state.Shuffle,
+                Repeat = state.Repeat,
+                Back = back,
+            });
+
+            if (result.Response != CommandResponse.Ok)
+                return new TrackChangeResult { Response = result.Response };
+
+            if (result.Unchanged)
+                return new TrackChangeResult { Skipped = true };
+
+            if (result.Ended)
+            {
+                lobby.ActivePlaylistPlaybacks.TryRemove(playlistId, out _);
+                await BroadcastPlaylist(lobby, player, WebSocketCommandNames.PlaylistStop, new { playlistId });
+            }
+            else
+            {
+                state.TrackOrder = result.NextTrackOrder;
+                state.CurrentTrackIndex = result.NextTrackIndex;
+                state.CurrentTrackStartedAtUtc = DateTime.UtcNow;
+                // Clients start the new track at once, so skipping a paused playlist resumes it.
+                state.IsPaused = false;
+                if (result.NextTrackId.HasValue && result.NextTrackName != null)
+                    state.TrackNames[result.NextTrackId.Value] = result.NextTrackName;
+
+                // Players may get less than GMs (hidden names, no upcoming tracks).
+                await lobby.SendToEachAsync(WebSocketCommandNames.PlaylistTrackChange, state.TrackChangeMessage);
+            }
+
+            return new TrackChangeResult { Ended = result.Ended };
+        }
+
+        public async Task<CommandResponse> PlaySoundAsync(IMediator mediator, Guid gameId, GameLobby? lobby, PlayerDTO player, Guid resourceId, Guid? soundboardId)
+        {
+            var result = await mediator.Send(new PlaySoundCommand
+            {
+                GameId = gameId,
+                Player = player,
+                ResourceId = resourceId,
+            });
+
+            if (result == CommandResponse.Ok && lobby != null)
+            {
+                // The GM's volume (the file's own, times the soundboard's it was played from),
+                // and whether that soundboard loops it.
+                var playback = await mediator.Send(new GetSoundPlaybackCommand
+                {
+                    GameId = gameId,
+                    ResourceId = resourceId,
+                    SoundboardId = soundboardId,
+                });
+
+                await BroadcastSound(lobby, player, WebSocketCommandNames.SoundPlay, new
+                {
+                    resourceId,
+                    playedBy = player.Id,
+                    volume = playback.Volume,
+                    loop = playback.Loop,
+                });
+            }
+
+            return result;
+        }
+
+        public async Task<CommandResponse> StopSoundAsync(IMediator mediator, Guid gameId, GameLobby? lobby, PlayerDTO player, Guid? resourceId)
+        {
+            // Without a sound: silence, every sound stops (same permission as stopping one).
+            var result = await mediator.Send(resourceId is { } id
+                ? new StopSoundCommand { GameId = gameId, Player = player, ResourceId = id }
+                : new StopSoundCommand { GameId = gameId, Player = player });
+
+            if (result == CommandResponse.Ok && lobby != null)
+            {
+                if (resourceId is { } stopped)
+                    await BroadcastSound(lobby, player, WebSocketCommandNames.SoundStop, new { resourceId = stopped });
+                else
+                    await BroadcastSound(lobby, player, WebSocketCommandNames.SoundStopAll, new { });
+            }
+
+            return result;
+        }
+
+        // `data` deliberately never places resourceId under a bare "id"/"parentId" key —
+        // Resources can receive per-entity Permission rows, which would restrict
+        // HandlePostCommand's broadcast to only players with Read on that resource,
+        // breaking "heard by everyone connected to the game."
+        private static Task BroadcastSound(GameLobby lobby, PlayerDTO player, string command, object data) =>
+            BroadcastPlaylist(lobby, player, command, data);
 
         private static async Task BroadcastPlaylist(GameLobby lobby, PlayerDTO player, string command, object data)
         {

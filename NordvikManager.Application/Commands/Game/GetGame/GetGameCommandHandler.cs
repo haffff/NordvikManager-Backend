@@ -53,9 +53,15 @@ namespace NordvikManager.Application.Commands.BattleMap
                 CentralSessionId = fullGame.CentralSessionId,
                 DisallowPlayerLayouts = PropIsTrue(fullGame, "disallowPlayerLayouts"),
                 SaveLayoutOnExit = PropIsTrue(fullGame, "saveLayoutOnExit"),
+                EnableLlms = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.LlmsProperty),
+                EnableAiPlayers = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.AiPlayersProperty),
+                AllowAiGameChanges = PropIsTrue(fullGame, NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesProperty),
                 Master = mapper.Map<PlayerDTO>(fullGame.Players.First(x => x.Id == fullGame.MasterId)),
                 Players = fullGame.Players.Select(x => mapper.Map<PlayerDTO>(x)).ToList(),
-                DefaultLayout = mapper.Map<LayoutDTO>(fullGame.Layouts.FirstOrDefault(x => x.Default)),
+                // The player's own layout, if the GM gave them one, else the game's default.
+                DefaultLayout = mapper.Map<LayoutDTO>(
+                    fullGame.Layouts.FirstOrDefault(x => player.LayoutId != null && x.Id == player.LayoutId)
+                    ?? fullGame.Layouts.FirstOrDefault(x => x.Default)),
                 Layouts = fullGame.Layouts.WithPermission(player.Id).Select(x => mapper.Map<LayoutDTO>(x)).ToList(),
                 Permission = fullGame.GetPermission(player.Id),
                 BattleMaps = fullGame.BattleMaps.WithPermission(player.Id, Permission.Read).Select(x => new BattleMapDto() { Id = x.Id, Name = x.Name }).ToList(),

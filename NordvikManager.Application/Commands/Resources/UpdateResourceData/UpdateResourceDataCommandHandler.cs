@@ -38,10 +38,15 @@ namespace NordvikManager.Application.Commands.Resources.UpdateResourceData
 
             Guard.NotFound(resource, "Resource", (object?)request.Key ?? request.Id);
 
+            // The uploader, or whoever runs the game: the caller's flags, or (when the caller
+            // didn't fill them in, as an AI's player doesn't) the game's own permissions.
             var canWrite = resource.PlayerId == request.Player.Id
                 || (request.Player.IsOwner ?? false)
                 || (request.Player.Permission.HasValue
-                    && (request.Player.Permission.Value & Permission.Edit) != 0);
+                    && (request.Player.Permission.Value & Permission.Edit) != 0)
+                || (request.Player.Id is Guid writerId
+                    && await dbContext.Games.FirstOrDefaultAsync(g => g.Id == resource.GameId, cancellationToken) is { } game
+                    && game.IsRunBy(writerId));
 
             if (!canWrite)
                 throw new PermissionException(Permission.Edit);

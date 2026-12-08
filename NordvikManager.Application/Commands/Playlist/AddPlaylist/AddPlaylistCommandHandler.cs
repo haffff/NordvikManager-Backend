@@ -53,6 +53,7 @@ namespace NordvikManager.Application.Commands.Playlist.AddPlaylist
                 Kind        = request.Kind,
                 Resources   = resources,
                 Volume      = VolumeRules.Clamp(request.Volume ?? 1),
+                HideTrackNames = request.HideTrackNames,
                 LoopedResourceIds = request.LoopedResourceIds.Where(id => resources.Any(r => r.Id == id)).Distinct().ToList(),
             };
 
