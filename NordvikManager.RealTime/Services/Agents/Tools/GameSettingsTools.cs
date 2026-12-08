@@ -17,7 +17,7 @@ namespace NordvikManager.Services.Agents.Tools
     /// </summary>
     public sealed class UpdateGameSettingsTool : IAgentTool
     {
-        private enum Kind { Text, Bool, Number, Color }
+        private enum Kind { Text, Bool, Number, Color, IdList }
 
         private static readonly Dictionary<string, (Kind Kind, string Description)> Settings = new(StringComparer.Ordinal)
         {
@@ -32,6 +32,9 @@ namespace NordvikManager.Services.Agents.Tools
             ["characterSheetTemplate"] = (Kind.Text, "The template (id, see list_templates) players' character sheets are made from."),
             ["disallowPlayerLayouts"] = (Kind.Bool, "Players may not save their own layouts."),
             ["saveLayoutOnExit"] = (Kind.Bool, "Remember each player's layout when they leave."),
+            ["customStylesheets"] = (Kind.IdList, "The game's stylesheets, for every player, in order: the ids of .css " +
+                "materials (write_material), e.g. [\"<id>\"]; [] for none. Replaces the list: keep the ids already there " +
+                "(get_game_overview's properties)."),
         };
 
         /// <summary>A property of the game that is one of its settings (not a free value such as "weather").</summary>
@@ -41,8 +44,9 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ChangesGame => true;
         public string Description =>
             "GM only (Edit on the game). Changes the game's settings: its name, description, picture and color, distances " +
-            "(grid squares, unit), character sheets and layout rules. Only what you give changes. The password and " +
-            "script rights are not offered: the GM sets those in Settings > Game.";
+            "(grid squares, unit), character sheets, layout rules and stylesheets (customStylesheets: the game's look). " +
+            "Only what you give changes. The password and script rights are not offered: the GM sets those in Settings > Game. " +
+            WriteMaterialTool.StylingHelp;
         public JsonObject InputSchema
         {
             get
@@ -52,9 +56,11 @@ namespace NordvikManager.Services.Agents.Tools
                 foreach (var (key, (kind, description)) in Settings)
                     properties[key] = new JsonObject
                     {
-                        ["type"] = kind switch { Kind.Bool => "boolean", Kind.Number => "number", _ => "string" },
+                        ["type"] = kind switch { Kind.Bool => "boolean", Kind.Number => "number", Kind.IdList => "array", _ => "string" },
                         ["description"] = description,
                     };
+                foreach (var (key, (kind, _)) in Settings.Where(s => s.Value.Kind == Kind.IdList))
+                    properties[key]!["items"] = new JsonObject { ["type"] = "string" };
                 return schema;
             }
         }
@@ -108,6 +114,22 @@ namespace NordvikManager.Services.Agents.Tools
                     if (number <= 0)
                         throw new AgentToolException($"\"{key}\" must be above 0.");
                     return number.ToString(CultureInfo.InvariantCulture);
+                case Kind.IdList:
+                    // Stored as GameStylesheetSettings stores it: a JSON array of ids.
+                    var list = args.GetProperty(key);
+                    if (list.ValueKind == JsonValueKind.String)
+                    {
+                        try { list = JsonDocument.Parse(list.GetString() ?? "[]").RootElement; }
+                        catch (JsonException) { throw new AgentToolException($"\"{key}\" is a list of material ids."); }
+                    }
+                    if (list.ValueKind != JsonValueKind.Array)
+                        throw new AgentToolException($"\"{key}\" is a list of material ids.");
+                    var ids = new List<string>();
+                    foreach (var item in list.EnumerateArray())
+                        ids.Add(item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id)
+                            ? id.ToString()
+                            : throw new AgentToolException($"\"{key}\" holds material ids (list_materials): \"{AgentJson.Clip(item.ToString(), 60)}\" isn't one."));
+                    return new JArray(ids.Distinct()).ToString(Newtonsoft.Json.Formatting.None);
                 case Kind.Color:
                     var color = AgentArgs.RequiredString(args, key).Trim();
                     if (!System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"))

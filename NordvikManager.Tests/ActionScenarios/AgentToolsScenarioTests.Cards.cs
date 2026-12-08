@@ -228,7 +228,7 @@ namespace NordvikManager.Tests.ActionScenarios
 
             Assert.Equal(new[]
             {
-                "delete_action", "delete_card", "delete_element", "delete_layout", "delete_property",
+                "delete_action", "delete_card", "delete_element", "delete_layout", "delete_material", "delete_property", "delete_template",
                 "remove_from_turn_order", "reset_turn_order",
             }, destructive);
             Assert.All(services.GetServices<NordvikManager.Services.Agents.IAgentTool>().Where(t => t.Destructive), t => Assert.False(t.ReadOnly));
