@@ -332,6 +332,76 @@ namespace NordvikManager.Application.UnitTests.Commands.Card
             Assert.Contains(Db.Cards.Include(c => c.Properties).First(c => c.Id == id).Properties, p => p.Name == "hp" && p.Value == "10");
         }
 
+        // An addon that makes templates at runtime clones a seed template: the new template
+        // is one of its own (Handle links it to itself), not a card of the seed.
+        [Fact]
+        public async Task Handle_TemplateFromATemplate_IsNotLinkedToIt()
+        {
+            var (game, templateId) = SeedTemplateAmongOtherCards();
+            var seed = Db.Cards.Find(templateId)!;
+            seed.IsTemplate = true;
+            seed.Key = "addon_seed";
+            Db.SaveChanges();
+            var cmd = new AddCardCommand { GameID = game.Id, Player = Player(), IsTemplate = true, Dto = new CardDto { Name = "Imported", TemplateId = templateId, Properties = new List<PropertyDTO>() } };
+
+            var (_, id) = await Handler().Handle(cmd, CancellationToken.None);
+
+            Db.ChangeTracker.Clear();
+            var created = Db.Cards.Include(c => c.Properties).First(c => c.Id == id);
+            Assert.Contains(created.Properties, p => p.Name == "hp" && p.Value == "10");
+            Assert.DoesNotContain(created.Properties, p => p.Name == "template_id" || p.Name == "template_key");
+            _mediator.Verify(m => m.Send(
+                It.Is<AddPropertiesCommand>(c => c.Properties.Any(p => p.Name == "template_id" && p.Value == id.ToString())),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        private AddCardCommand WithKey(GameModel game, string key, bool freeKey = false) => new()
+        {
+            GameID = game.Id,
+            Player = Player(),
+            IsTemplate = true,
+            FreeKey = freeKey,
+            Dto = new CardDto { Name = "Imported", Key = key, Properties = new List<PropertyDTO>() },
+        };
+
+        private void SeedKeys(GameModel game, params string[] keys)
+        {
+            foreach (var key in keys)
+                Db.Cards.Add(new CardModel { Id = Guid.NewGuid(), Name = key, Key = key, GameId = game.Id, Game = game, Properties = new List<PropertyModel>() });
+            Db.SaveChanges();
+        }
+
+        [Fact]
+        public async Task Handle_WithAFreeKey_SetsIt()
+        {
+            var game = SeedGameWithCards();
+
+            var (_, id) = await Handler().Handle(WithKey(game, " roll20compat_dnd5e "), CancellationToken.None);
+
+            Assert.Equal("roll20compat_dnd5e", Db.Cards.Find(id)!.Key);
+        }
+
+        [Fact]
+        public async Task Handle_WithATakenKey_ThrowsWithTheReason()
+        {
+            var game = SeedGameWithCards();
+            SeedKeys(game, "roll20compat_dnd5e");
+
+            var ex = await Assert.ThrowsAsync<WrongArgumentsException>(() => Handler().Handle(WithKey(game, "roll20compat_dnd5e"), CancellationToken.None));
+            Assert.Contains("already used", ex.Message);
+        }
+
+        [Fact]
+        public async Task Handle_WithATakenKeyAndFreeKey_TakesTheNextFreeNumber()
+        {
+            var game = SeedGameWithCards();
+            SeedKeys(game, "roll20compat_dnd5e", "roll20compat_dnd5e_2");
+
+            var (_, id) = await Handler().Handle(WithKey(game, "roll20compat_dnd5e", freeKey: true), CancellationToken.None);
+
+            Assert.Equal("roll20compat_dnd5e_3", Db.Cards.Find(id)!.Key);
+        }
+
         [Fact]
         public async Task Handle_WithoutTemplate_LoadsNoOtherCards()
         {

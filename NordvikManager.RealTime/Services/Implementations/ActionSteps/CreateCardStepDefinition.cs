@@ -30,7 +30,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         {
             var stepData = step.Data.ToObject<CreateCardStepData>();
 
-            var dto = new CardDto { Name = stepData.Name };
+            var dto = new CardDto { Name = stepData.Name, Key = string.IsNullOrWhiteSpace(stepData.Key) ? null : stepData.Key };
 
             if (Guid.TryParse(stepData.TemplateId, out var templateGuid))
                 dto.TemplateId = templateGuid;
@@ -60,6 +60,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 GameID = gameLobby.GameId,
                 IsCustomUi = false,
                 IsTemplate = stepData.IsTemplate,
+                FreeKey = true,
                 TreeParentId = folderId,
             });
 
