@@ -26,6 +26,11 @@ namespace NordvikManager.Services.Agents.Tools
             "Only what's in this folder or its subfolders, as a path like \"Monsters/Undead\" (case ignored); \"/\" for what's in no folder.";
 
         private readonly Dictionary<Guid, string> pathOfTarget = new();
+        private readonly Dictionary<string, TreeEntryDto> folderByPath = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<Guid, TreeEntryDto> entryOfTarget = new();
+
+        /// <summary>The tree's type (one of TreeEntryTypes, or Materials/Maps here).</summary>
+        public string EntryType { get; }
 
         /// <summary>Every folder's path, empty ones too, in order.</summary>
         public List<string> Folders { get; } = new();
@@ -38,11 +43,12 @@ namespace NordvikManager.Services.Agents.Tools
                 PlayerId = context.ActorId,
                 EntityType = entryType,
             }) ?? new List<TreeEntryDto>();
-            return new AgentFolders(entries);
+            return new AgentFolders(entryType, entries);
         }
 
-        private AgentFolders(List<TreeEntryDto> entries)
+        private AgentFolders(string entryType, List<TreeEntryDto> entries)
         {
+            EntryType = entryType;
             var byId = entries.Where(e => e.Id.HasValue).GroupBy(e => e.Id!.Value).ToDictionary(g => g.Key, g => g.First());
 
             string? PathOf(Guid? folderId)
@@ -63,15 +69,41 @@ namespace NordvikManager.Services.Agents.Tools
                 if (entry.IsFolder == true)
                 {
                     if (entry.Id is { } id && PathOf(id) is { } path)
+                    {
                         Folders.Add(path);
+                        folderByPath.TryAdd(path, entry);
+                    }
                 }
-                else if (entry.TargetId is { } target && PathOf(entry.ParentId) is { } path)
+                else if (entry.TargetId is { } target)
                 {
-                    pathOfTarget[target] = path;
+                    entryOfTarget.TryAdd(target, entry);
+                    if (PathOf(entry.ParentId) is { } path)
+                        pathOfTarget[target] = path;
                 }
             }
             Folders.Sort(StringComparer.OrdinalIgnoreCase);
         }
+
+        /// <summary>A folder's entry by its path ("A/B", slashes around it ignored); null when there's none.</summary>
+        public TreeEntryDto? Folder(string? path) =>
+            Normalize(path) is { Length: > 0 } p && folderByPath.TryGetValue(p, out var folder) ? folder : null;
+
+        /// <summary>The folder at that path, or an error naming the folders there are.</summary>
+        public TreeEntryDto RequireFolder(string? path) =>
+            Folder(path) ?? throw new AgentToolException(Folders.Count == 0
+                ? $"There is no folder \"{AgentJson.Clip(path, 100)}\": this panel has no folders yet."
+                : $"There is no folder \"{AgentJson.Clip(path, 100)}\". The folders: {AgentJson.Clip(string.Join(", ", Folders), 1500)}.");
+
+        /// <summary>An item's own entry in this tree (by the card, material... it stands for).</summary>
+        public TreeEntryDto? EntryOf(Guid target) => entryOfTarget.TryGetValue(target, out var entry) ? entry : null;
+
+        /// <summary>A folder path as written: blanks and slashes around each name dropped.</summary>
+        public static string Normalize(string? path) =>
+            string.Join("/", (path ?? "").Split('/').Select(n => n.Trim()).Where(n => n.Length > 0));
+
+        /// <summary>Whether anything (not a folder) the actor sees is right in that folder.</summary>
+        public bool HasItemsIn(string path) =>
+            pathOfTarget.Values.Any(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>The item's folder path; null when it's in none.</summary>
         public string? Of(Guid? targetId) =>
