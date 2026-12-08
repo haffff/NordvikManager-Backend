@@ -53,9 +53,10 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateFolderTool : IAgentTool
     {
         public string Name => "create_folder";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Makes a folder in a panel (" + AgentFolderPanels.PanelHelp + "), e.g. { panel: \"cards\", path: \"NPCs/Villagers\" }: " +
-            "the folders on the path are made where missing. Move things into it with move_to_folder. Only who runs the game.";
+            "the folders on the path are made where missing. Move things into it with move_to_folder.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("panel", "string", AgentFolderPanels.PanelHelp, true),
             ("path", "string", "The folder, as a path: \"NPCs\" or \"NPCs/Villagers\".", true));
@@ -70,21 +71,13 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("Give the folder's \"path\", e.g. \"NPCs/Villagers\".");
             var lobby = context.Lobby ?? throw new AgentToolException("The game isn't running: the GM has to start a session first.");
 
-            List<TreeEntryDto> created;
-            try
+            var (_, created) = await context.Mediator.Send(new EnsureFolderPathCommand
             {
-                (_, created) = await context.Mediator.Send(new EnsureFolderPathCommand
-                {
-                    GameID = context.GameId,
-                    Player = context.Call.Actor,
-                    EntryType = entryType,
-                    Path = path,
-                });
-            }
-            catch (NordvikManager.Application.Exceptions.PermissionException)
-            {
-                throw new AgentToolException("Only who runs the game (the GM, co-GMs) makes folders.");
-            }
+                GameID = context.GameId,
+                Player = context.Call.Actor,
+                EntryType = entryType,
+                Path = path,
+            });
 
             if (created.Count > 0)
             {
@@ -111,6 +104,7 @@ namespace NordvikManager.Services.Agents.Tools
         public const int MaxItems = 50;
 
         public string Name => "move_to_folder";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Moves cards, templates, materials, maps, playlists... (by id) into a folder of their panel, or to the top level " +
             "with folder \"/\", e.g. { panel: \"cards\", ids: [\"...\"], folder: \"NPCs/Villagers\" }. The folder must exist " +
@@ -168,9 +162,10 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class UpdateFolderTool : IAgentTool
     {
         public string Name => "update_folder";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Renames a folder of a panel, or moves it (with what's in it) into another folder, or to the top level with " +
-            "moveTo \"/\": e.g. { panel: \"cards\", path: \"NPCs\", name: \"People\" }. Only who runs the game.";
+            "moveTo \"/\": e.g. { panel: \"cards\", path: \"NPCs\", name: \"People\" }.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("panel", "string", AgentFolderPanels.PanelHelp, true),
             ("path", "string", "The folder's path now.", true),
@@ -227,9 +222,9 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class DeleteFolderTool : IAgentTool
     {
         public string Name => "delete_folder";
+        public bool RunsGameOnly => true;
         public string Description =>
-            "Removes an empty folder of a panel (move what's in it out first, with move_to_folder or update_folder). " +
-            "Only who runs the game.";
+            "Removes an empty folder of a panel (move what's in it out first, with move_to_folder or update_folder).";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("panel", "string", AgentFolderPanels.PanelHelp, true),
             ("path", "string", "The folder's path.", true));

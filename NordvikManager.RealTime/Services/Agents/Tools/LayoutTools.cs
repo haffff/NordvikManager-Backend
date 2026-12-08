@@ -141,9 +141,10 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class ApplyLayoutTool : IAgentTool
     {
         public string Name => "apply_layout";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only. Switches everyone in the game (you too) to a layout now; it's shared with the players so they can load it.";
+            "Switches everyone in the game (you too) to a layout now; it's shared with the players so they can load it.";
         public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts, create_layout).", true));
         public bool ReadOnly => false;
 
@@ -159,6 +160,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SetDefaultLayoutTool : IAgentTool
     {
         public string Name => "set_default_layout";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
             "Makes a layout the one players get on joining: the game's default (needs Edit on the layout), or with playerId " +

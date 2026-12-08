@@ -59,6 +59,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateTemplateTool : IAgentTool
     {
         public string Name => "create_template";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
             "Makes a card template (a character sheet, monster, item... cards are made from, with create_card). Its " +

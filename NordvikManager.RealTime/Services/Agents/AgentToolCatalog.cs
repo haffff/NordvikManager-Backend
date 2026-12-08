@@ -17,6 +17,12 @@ namespace NordvikManager.Services.Agents
     public interface IAgentToolCatalog
     {
         IReadOnlyList<IAgentTool> Tools { get; }
+        /// <summary>
+        /// The tools this caller may use now, for the model's tool list: without the game-building
+        /// ones while the game doesn't allow AI changes, and without the ones for who runs the game
+        /// for anyone else. Each tool costs the model context, so it's offered only when it can work.
+        /// </summary>
+        Task<IReadOnlyList<IAgentTool>> ToolsForAsync(AgentCall call, CancellationToken cancellationToken = default);
         /// <summary>Runs a tool for the call; never throws for the model's mistakes or refusals (an error result instead).</summary>
         Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default);
     }
@@ -44,6 +50,28 @@ namespace NordvikManager.Services.Agents
 
         public IReadOnlyList<IAgentTool> Tools { get; }
 
+        public const string RunsGameOnlyRefusal = "Only who runs the game (the GM, co-GMs) may use this.";
+
+        public async Task<IReadOnlyList<IAgentTool>> ToolsForAsync(AgentCall call, CancellationToken cancellationToken = default)
+        {
+            if (call.Actor?.Id == null || call.Actor.System == true)
+                return Array.Empty<IAgentTool>();
+            using var scope = _scopeFactory.CreateScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            var switches = await mediator.Send(new NordvikManager.Application.Commands.Agent.GetAiSwitchesCommand { GameId = call.GameId }, cancellationToken);
+            var runsGame = await RunsGameAsync(mediator, call, cancellationToken);
+            return Tools.Where(t => (switches.GameChanges || !t.ChangesGame) && (runsGame || !t.RunsGameOnly)).ToList();
+        }
+
+        /// <summary>The owner, or a player with Edit on the game (a co-GM).</summary>
+        private static async Task<bool> RunsGameAsync(IMediator mediator, AgentCall call, CancellationToken cancellationToken) =>
+            call.Actor.IsOwner == true || await mediator.Send(new NordvikManager.Application.Commands.Security.CheckPermissions.CheckPermissionsCommand
+            {
+                Player = call.Actor,
+                EntityId = call.GameId,
+                RequiredPermission = NordvikManager.Domain.Enums.Permission.Edit,
+            }, cancellationToken);
+
         public async Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default)
         {
             _lobbies.Games.TryGetValue(call.GameId, out var lobby);
@@ -68,6 +96,8 @@ namespace NordvikManager.Services.Agents
                 return Refuse(off);
             if (tool.ChangesGame && !switches.GameChanges)
                 return Refuse(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
+            if (tool.RunsGameOnly && !await RunsGameAsync(mediator, call, cancellationToken))
+                return Refuse(RunsGameOnlyRefusal);
             var context = new AgentToolContext(call, mediator, lobby, switches.GameChanges);
 
             AgentToolResult result;

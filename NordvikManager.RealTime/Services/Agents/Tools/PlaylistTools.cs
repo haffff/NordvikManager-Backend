@@ -23,9 +23,10 @@ namespace NordvikManager.Services.Agents.Tools
         public const int MaxTracksListed = 100;
 
         public string Name => "list_playlists";
+        public bool RunsGameOnly => true;
         public string Description =>
             "The game's playlists (music) and soundboards (sound effects), as in the Playlists and Soundboard panels: " +
-            "each with its tracks, the folder it's in, and whether it's playing now. Only who runs the game sees them. " +
+            "each with its tracks, the folder it's in, and whether it's playing now. " +
             "kind narrows it: \"music\" or \"soundboard\"; folder to one folder (the answer lists every folder of each). " +
             "Play music with control_playlist, a sound with play_sound.";
         public JsonObject InputSchema => AgentArgs.Schema(
@@ -72,10 +73,11 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ReadOnly => false;
 
         public string Name => "control_playlist";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Plays, pauses, stops or skips a music playlist for everyone in the game, as the Playlists panel does: " +
             "action \"play\" (resumes a paused one), \"pause\", \"stop\", \"next\" or \"previous\" (track). Name the " +
-            "playlist by id or name (list_playlists). Only who runs the game; the game must be running.";
+            "playlist by id or name (list_playlists).";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("action", "string", "play, pause, stop, next or previous.", true),
             ("playlistId", "string", "The playlist's id (list_playlists).", false),
@@ -130,10 +132,11 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ReadOnly => false;
 
         public string Name => "play_sound";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Plays a sound from a soundboard for everyone in the game (a door creaking, thunder...), at the volume the GM " +
             "set, as the Soundboard panel does. Name it by its id or name (list_playlists, kind soundboard); a name found " +
-            "on several soundboards needs soundboardId. Only who runs the game; the game must be running. Stop it with stop_sound.";
+            "on several soundboards needs soundboardId. Stop it with stop_sound.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("soundId", "string", "The sound's id (a track of a soundboard in list_playlists).", false),
             ("name", "string", "Or its name.", false),
@@ -156,9 +159,10 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ReadOnly => false;
 
         public string Name => "stop_sound";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Stops a soundboard sound for everyone (by id or name, as play_sound), or every sound playing when none is " +
-            "named. Music playlists stop with control_playlist. Only who runs the game; the game must be running.";
+            "named. Music playlists stop with control_playlist.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("soundId", "string", "The sound's id.", false),
             ("name", "string", "Or its name. Neither: every sound stops.", false),
@@ -180,7 +184,7 @@ namespace NordvikManager.Services.Agents.Tools
 
     internal static class AgentPlaylists
     {
-        public const string GmOnly = "Only who runs the game (the GM, co-GMs) sees and plays the playlists and soundboards.";
+        public const string GmOnly = AgentToolCatalog.RunsGameOnlyRefusal;
 
         public static async Task<List<PlaylistDTO>> LoadAsync(AgentToolContext context, PlaylistKind kind)
         {

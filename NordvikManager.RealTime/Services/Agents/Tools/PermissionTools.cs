@@ -64,28 +64,16 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("\"type\" is one of: card, element, map, layout.");
             return entityType;
         }
-
-        public static async Task RequireRunsGameAsync(AgentToolContext context)
-        {
-            var me = context.Call.Actor;
-            var runs = me.IsOwner == true || await context.Mediator.Send(new CheckPermissionsCommand
-            {
-                Player = me,
-                EntityId = context.GameId,
-                RequiredPermission = Permission.Edit,
-            });
-            if (!runs)
-                throw new AgentToolException("Only who runs the game (the GM, co-GMs) sees and sets who sees what.");
-        }
     }
 
     public sealed class GetPermissionsTool : IAgentTool
     {
         public string Name => "get_permissions";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Who may see and use a card, element (token, shape...), map or layout, as its settings' Permissions tab shows: " +
             "the level for everyone, and each player's own where set. Levels: " + AgentPermissions.LevelHelp +
-            " The GM always has every right. Only who runs the game.";
+            " The GM always has every right.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("id", "string", "The card's, element's, map's or layout's id.", true),
             ("type", "string", "card, element, map or layout.", true));
@@ -95,7 +83,6 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var id = AgentArgs.Guid(args, "id") ?? throw new AgentToolException("Give the \"id\".");
             AgentPermissions.EntityType(args);
-            await AgentPermissions.RequireRunsGameAsync(context);
 
             var rows = await context.Mediator.Send(new GetPermissionsCommand { EntityId = id, Player = context.Call.Actor })
                 ?? new Dictionary<Guid, Permission>();
@@ -115,11 +102,12 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SetPermissionsTool : IAgentTool
     {
         public string Name => "set_permissions";
+        public bool RunsGameOnly => true;
         public string Description =>
             "Sets who may see and use a card, element (token, shape...), map or layout, as its settings' Permissions tab " +
             "does: e.g. reveal a handout to everyone { everyone: \"see\" }, hide a monster again { everyone: \"none\" }, or " +
             "let one player move a token { players: { \"Ana\": \"control\" } }. Players by id or name. Levels: " +
-            AgentPermissions.LevelHelp + " Only who runs the game; the game must be running.";
+            AgentPermissions.LevelHelp;
         public JsonObject InputSchema
         {
             get
@@ -143,7 +131,6 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var id = AgentArgs.Guid(args, "id") ?? throw new AgentToolException("Give the \"id\".");
             var entityType = AgentPermissions.EntityType(args);
-            await AgentPermissions.RequireRunsGameAsync(context);
 
             var permissions = new JObject();
             if (AgentArgs.String(args, "everyone") is { } everyone)

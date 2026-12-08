@@ -41,12 +41,13 @@ namespace NordvikManager.Services.Agents.Tools
         public static bool IsSetting(string name) => Settings.ContainsKey(name);
 
         public string Name => "update_game_settings";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only (Edit on the game). Changes the game's settings: its name, description, picture and color, distances " +
+            "Changes the game's settings: its name, description, picture and color, distances " +
             "(grid squares, unit), character sheets, layout rules and stylesheets (customStylesheets: the game's look). " +
             "Only what you give changes. The password and script rights are not offered: the GM sets those in Settings > Game. " +
-            WriteMaterialTool.StylingHelp;
+            "To restyle the game, see write_material.";
         public JsonObject InputSchema
         {
             get

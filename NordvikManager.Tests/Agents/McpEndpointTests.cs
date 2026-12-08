@@ -109,6 +109,10 @@ namespace NordvikManager.Tests.Agents
             Assert.True(tools.Single(t => t.Name == "drop_it").ProtocolTool.Annotations?.DestructiveHint);
             Assert.False(tools.Single(t => t.Name == "send_it").ProtocolTool.Annotations?.DestructiveHint);
             Assert.Equal("object", tools.Single(t => t.Name == "send_it").JsonSchema.GetProperty("type").GetString());
+            // The list is the token's player's: only the tools that can work for them.
+            var listed = Assert.Single(catalog.ListedFor);
+            Assert.Same(actor, listed.Actor);
+            Assert.Equal(gameId, listed.GameId);
         }
 
         [Fact]
@@ -195,6 +199,14 @@ namespace NordvikManager.Tests.Agents
             public List<(string Tool, AgentCall Call, JsonElement Args)> Calls { get; } = new();
 
             public IReadOnlyList<IAgentTool> Tools { get; } = new IAgentTool[] { new FakeTool("read_it", true), new FakeTool("send_it", false), new FakeTool("drop_it", false) { Destructive = true } };
+
+            public List<AgentCall> ListedFor { get; } = new();
+
+            public Task<IReadOnlyList<IAgentTool>> ToolsForAsync(AgentCall call, CancellationToken cancellationToken = default)
+            {
+                ListedFor.Add(call);
+                return Task.FromResult(Tools);
+            }
 
             public Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default)
             {

@@ -90,10 +90,16 @@ namespace NordvikManager.Agents
                 .RequireRateLimiting(RateLimitPolicy);
         }
 
-        private static ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> context, CancellationToken cancellationToken)
+        // Only the tools this token's player may use now (each costs the model context); calls are checked again.
+        private static async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> context, CancellationToken cancellationToken)
         {
-            var catalog = Services(context).GetRequiredService<IAgentToolCatalog>();
-            return ValueTask.FromResult(new ListToolsResult { Tools = catalog.Tools.Select(ToMcpTool).ToList() });
+            var services = Services(context);
+            var identity = AgentTokenAuthenticationHandler.IdentityOf(services.GetRequiredService<IHttpContextAccessor>().HttpContext);
+            if (identity == null)
+                return new ListToolsResult { Tools = new List<Tool>() };
+            var tools = await services.GetRequiredService<IAgentToolCatalog>().ToolsForAsync(
+                new AgentCall { GameId = identity.GameId, Actor = identity.Player, Origin = AgentOrigin.Mcp }, cancellationToken);
+            return new ListToolsResult { Tools = tools.Select(ToMcpTool).ToList() };
         }
 
         private static async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)

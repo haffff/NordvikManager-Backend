@@ -15,12 +15,12 @@ namespace NordvikManager.Services.Agents.Tools
         public const int MaxListed = 200;
 
         public string Name => "read_event_log";
+        public bool RunsGameOnly => true;
         public bool ReadOnly => true;
         public string Description =>
             "Reads the game's event log, as the Event Log panel shows it: what actions ran and why some failed, what " +
             "addons and AIs did, errors. Newest last. Narrow it by level (Info, Warning, Error), category (e.g. Action, " +
-            "Addon, AI), or text; sinceId (an entry's id) gives only what came after it. Only who runs the game; the log " +
-            "keeps the running session's last 500 entries.";
+            "Addon, AI), or text; sinceId (an entry's id) gives only what came after it. The log keeps the running session's last 500 entries.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("level", "string", "Only this level: Info, Warning or Error (case ignored).", false),
             ("category", "string", "Only this category, e.g. Action, Addon, AI (case ignored).", false),
@@ -30,7 +30,6 @@ namespace NordvikManager.Services.Agents.Tools
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
-            await AgentPermissions.RequireRunsGameAsync(context);
             var lobby = context.Lobby ?? throw new AgentToolException("The game isn't running, so it has no event log now.");
 
             var level = AgentArgs.String(args, "level")?.Trim();

@@ -58,9 +58,10 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class CreateMapTool : IAgentTool
     {
         public string Name => "create_map";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only (Edit on the game). Adds a map (a scene: background, tokens, grid), with its name and grid. " +
+            "Adds a map (a scene: background, tokens, grid), with its name and grid. " +
             "Nobody sees it until it's shown (show_map). Returns its id.";
         public JsonObject InputSchema => AgentArgs.Schema(AgentMapSettings.Fields);
         public bool ReadOnly => false;
