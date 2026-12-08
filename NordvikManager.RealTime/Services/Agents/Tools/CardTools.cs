@@ -18,8 +18,10 @@ namespace NordvikManager.Services.Agents.Tools
     {
         public string Name => "list_templates";
         public string Description =>
-            "The card templates you can see (character sheet, monster, item, note...): make cards from them with create_card.";
-        public JsonObject InputSchema => AgentArgs.Schema();
+            "The card templates you can see (character sheet, monster, item, note...): make cards from them with create_card. " +
+            "Each says the folder it's in (as in the Templates panel); folder narrows the list to one.";
+        public JsonObject InputSchema => AgentArgs.Schema(
+            (AgentFolders.ArgName, "string", AgentFolders.ArgHelp, false));
         public bool ReadOnly => true;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
@@ -33,13 +35,69 @@ namespace NordvikManager.Services.Agents.Tools
             });
             if (response != CommandResponse.Ok || templates == null)
                 throw new AgentToolException("The templates can't be listed now.");
-            return AgentToolResult.Json(templates.Select(t => new
+            var folders = await AgentFolders.LoadAsync(context, NordvikManager.Application.Services.TreeEntryTypes.CardTemplate);
+            var inFolder = folders.Filter(args);
+            return AgentToolResult.Json(templates.Where(t => inFolder(t.Id)).Select(t => new
             {
                 id = t.Id,
                 name = t.Name,
                 key = string.IsNullOrEmpty(t.Key) ? null : t.Key,
+                folder = folders.Of(t.Id),
                 description = AgentJson.Clip(t.Description, 200),
             }));
+        }
+    }
+
+    public sealed class ListCardsTool : IAgentTool
+    {
+        public const int MaxListed = 200;
+
+        public string Name => "list_cards";
+        public string Description =>
+            "The cards you can see (characters, monsters, items, notes...; not templates, see list_templates), as in the " +
+            "Cards panel: each with its id, name, template and the folder it's in. The answer lists every folder: folder " +
+            "narrows it to one. Read a card's values (its owner too: player_owner) with get_properties.";
+        public JsonObject InputSchema => AgentArgs.Schema(
+            ("search", "string", "Only cards whose name contains this (case ignored).", false),
+            (AgentFolders.ArgName, "string", AgentFolders.ArgHelp, false),
+            ("limit", "integer", $"How many to list (1-{MaxListed}, default 50).", false));
+        public bool ReadOnly => true;
+
+        public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        {
+            var search = AgentArgs.String(args, "search")?.Trim();
+            var limit = AgentArgs.Int(args, "limit", 50, 1, MaxListed);
+
+            var (response, cards) = await context.Mediator.Send(new GetAllCardsCommand
+            {
+                GameId = context.GameId,
+                Player = context.Call.Actor,
+                Flat = true,
+            });
+            if (response != CommandResponse.Ok || cards == null)
+                throw new AgentToolException("The cards can't be listed now.");
+            var folders = await AgentFolders.LoadAsync(context, NordvikManager.Application.Services.TreeEntryTypes.Card);
+            var inFolder = folders.Filter(args);
+
+            var matching = cards
+                .Where(c => inFolder(c.Id))
+                .Where(c => string.IsNullOrEmpty(search) || (c.Name?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))
+                .OrderBy(c => folders.Of(c.Id) ?? "", StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return AgentToolResult.Json(new
+            {
+                total = matching.Count,
+                cards = matching.Take(limit).Select(c => new
+                {
+                    id = c.Id,
+                    name = c.Name,
+                    folder = folders.Of(c.Id),
+                    templateId = c.TemplateId,
+                }),
+                folders = folders.Folders,
+            });
         }
     }
 

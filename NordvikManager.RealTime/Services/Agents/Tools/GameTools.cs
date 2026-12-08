@@ -16,7 +16,7 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "get_game_overview";
         public string Description =>
             "The game you're in: its name, who you are (your player), the other players (GM, AI players), " +
-            "the maps (with the one shown now) and battle maps. Call this first; other tools take these ids.";
+            "the maps (with the one shown now, and the folder each is in) and battle maps. Call this first; other tools take these ids.";
         public JsonObject InputSchema => AgentArgs.Schema();
         public bool ReadOnly => true;
 
@@ -33,6 +33,8 @@ namespace NordvikManager.Services.Agents.Tools
             var meListed = players.FirstOrDefault(p => p.Id == me.Id);
             // The views with the map each shows (GetGame lists them without it).
             var views = await AgentMaps.ViewsAsync(context);
+            // The maps' folders, as in the map selector.
+            var mapFolders = await AgentFolders.LoadAsync(context, AgentFolders.Maps);
 
             return AgentToolResult.Json(new
             {
@@ -40,7 +42,7 @@ namespace NordvikManager.Services.Agents.Tools
                 running = context.Lobby != null,
                 you = new { id = me.Id, name = me.Name, isGm = meListed != null ? RunsGame(meListed) : me.IsOwner == true, isAgent = me.IsAgent },
                 players = players.Select(p => new { id = p.Id, name = p.Name, isGm = RunsGame(p) ? true : (bool?)null, isAgent = p.IsAgent ? true : (bool?)null }),
-                maps = game.Maps?.Select(m => new { id = m.Id, name = m.Name }),
+                maps = game.Maps?.Select(m => new { id = m.Id, name = m.Name, folder = mapFolders.Of(m.Id) }),
                 currentMapId = views.FirstOrDefault()?.MapId,
                 battleMaps = views.Select(b => new { id = b.Id, name = b.Name, mapId = b.MapId }),
             });
