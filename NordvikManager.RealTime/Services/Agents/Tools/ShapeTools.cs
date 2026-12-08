@@ -28,36 +28,33 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "draw_shape";
         public bool ChangesGame => true;
         public string Description =>
-            "Draws on a map, as the Tools panel's Area and Text tools do: a rectangle (left, top, width, height), a circle " +
-            "(left/top is its centre, radius), a polygon (points in map pixels) or a text (left, top, text, fontSize). " +
-            "Sizes are map pixels: one grid square is the map's gridSize. An area is see-through with a dashed outline " +
-            "(style \"area\", the default) or filled in (\"solid\"). gmOnly hides it from players (who runs the game). " +
-            "Returns its id: change or move it with update_element, remove it with delete_element.";
+            "Draws a rectangle, circle, polygon or text on a map, as the Tools panel does (read get_guide drawing first). " +
+            "Returns its id for update_element and delete_element.";
         public JsonObject InputSchema
         {
             get
             {
                 var schema = AgentArgs.Schema(
                     ("shape", "string", "rect, circle, polygon or text.", true),
-                    ("left", "number", "x: the left edge (a circle: its centre).", false),
-                    ("top", "number", "y: the top edge (a circle: its centre).", false),
-                    ("width", "number", "A rectangle's width.", false),
-                    ("height", "number", "A rectangle's height.", false),
-                    ("radius", "number", "A circle's radius.", false),
-                    ("text", "string", "A text's words.", false),
-                    ("fontSize", "number", "A text's size (default 40).", false),
-                    ("color", "string", "#rrggbb or rgb(r,g,b) (default red for areas, white for text).", false),
-                    ("style", "string", "area (see-through, dashed outline; default) or solid.", false),
-                    ("opacity", "number", "An area's fill, 0-1 (default 0.25).", false),
-                    ("strokeWidth", "number", "The outline's width (default 3).", false),
-                    ("angle", "number", "Rotation in degrees.", false),
-                    ("layer", "string", "A layer's name or number (list_layers); default \"token\".", false),
-                    ("gmOnly", "boolean", "Hidden from players (only who runs the game).", false),
+                    ("left", "number", "x (a circle: its centre).", false),
+                    ("top", "number", "y (a circle: its centre).", false),
+                    ("width", "number", "rect.", false),
+                    ("height", "number", "rect.", false),
+                    ("radius", "number", "circle.", false),
+                    ("text", "string", "text.", false),
+                    ("fontSize", "number", "text; default 40.", false),
+                    ("color", "string", "#rrggbb or rgb(r,g,b).", false),
+                    ("style", "string", "area (default) or solid.", false),
+                    ("opacity", "number", "An area's fill, 0-1.", false),
+                    ("strokeWidth", "number", "Outline width; default 3.", false),
+                    ("angle", "number", "Degrees.", false),
+                    ("layer", "string", "Default token.", false),
+                    ("gmOnly", "boolean", "Hidden from players.", false),
                     ("mapId", "string", AgentMaps.MapIdDescription, false));
                 schema["properties"]!.AsObject()["points"] = new JsonObject
                 {
                     ["type"] = "array",
-                    ["description"] = $"A polygon's corners, 3-{MaxPoints}, e.g. [{{\"x\":0,\"y\":0}},{{\"x\":200,\"y\":0}},{{\"x\":100,\"y\":150}}].",
+                    ["description"] = $"polygon: 3-{MaxPoints} corners, [{{\"x\":0,\"y\":0}}, ...].",
                     ["items"] = new JsonObject
                     {
                         ["type"] = "object",

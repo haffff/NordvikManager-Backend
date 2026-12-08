@@ -66,8 +66,7 @@ namespace NordvikManager.Agents
                         "(the user's own, or an AI player the GM added). You can do exactly what that player may: start with " +
                         "get_game_overview. Everyone in the game sees what you post in chat, marked as AI. Changes need the game " +
                         "to be running (the GM started it). Never claim to have done something a tool refused. To change " +
-                        "the game's colours or look, write a stylesheet (write_material, .css) and add it with " +
-                        "update_game_settings { customStylesheets }: those tools describe the colour variables.";
+                        "the game's colours or look, read get_guide styling.";
                 })
                 .WithHttpTransport(options => options.Stateless = true)
                 .WithListToolsHandler(ListToolsAsync)

@@ -13,7 +13,7 @@ namespace NordvikManager.Services.Agents.TokenFiles
     /// Token files (the JSON a token is built from: its picture, the parts drawn around it, its
     /// quick-edit fields and status icons) for AIs: the schema they're checked against, a copy of
     /// NordvikManager-Addons schemas/token.json (the token editor checks with the same one), and
-    /// the guide <c>get_token_format</c> gives the model.
+    /// the guide <c>get_guide tokens</c> gives the model.
     /// </summary>
     public static class TokenFileFormat
     {

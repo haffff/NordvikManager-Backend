@@ -73,7 +73,7 @@ namespace NordvikManager.Services.Agents.Tools
                     ("name", "string", "The template's name.", true),
                     ("description", "string", "What it's for.", false),
                     ("page", "string", "The HTML material (id or key) that shows cards made from it.", false),
-                    (AgentFolders.ArgName, "string", "A Templates folder to put it in (a path; it must exist: create_folder).", false));
+                    (AgentFolders.ArgName, "string", "A Templates folder to put it in (a path that exists).", false));
                 schema["properties"]!["properties"] = new JsonObject
                 {
                     ["type"] = "object",

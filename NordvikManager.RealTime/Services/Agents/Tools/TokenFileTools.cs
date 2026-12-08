@@ -19,21 +19,6 @@ namespace NordvikManager.Services.Agents.Tools
     // Token files for AIs: how they work (the guide and the schema) and saving one, checked
     // against the schema the token editor uses, so a broken file never reaches a map.
 
-    public sealed class GetTokenFormatTool : IAgentTool
-    {
-        public string Name => "get_token_format";
-        public string Description =>
-            "How token files work (the JSON a token is drawn from: its picture, bars, labels, status icons, " +
-            "quick-edit fields), with the full JSON Schema they're checked against. Read it before writing or " +
-            "changing a token file with save_token_file.";
-        public JsonObject InputSchema => AgentArgs.Schema();
-        public bool ReadOnly => true;
-
-        public Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args) =>
-            Task.FromResult(AgentToolResult.Ok(
-                TokenFileFormat.Guide + "\n## The JSON Schema\n" + TokenFileFormat.SchemaText));
-    }
-
     public sealed class SaveTokenFileTool : IAgentTool
     {
         /// <summary>The largest token file saved (the token editor's own files are tens of KB).</summary>
@@ -45,7 +30,7 @@ namespace NordvikManager.Services.Agents.Tools
         public bool ChangesGame => true;
         public string Description =>
             "Saves a token file as a game material, after checking it against the token schema (read " +
-            "get_token_format first). Problems come back as \"/path: problem\" and nothing is saved; checkOnly: " +
+            "get_guide tokens first). Problems come back as \"/path: problem\" and nothing is saved; checkOnly: " +
             "true only checks. A new key makes a new file; an existing key needs replace: true (you must be its " +
             "uploader or run the game). Returns the key: set a card's \"token\" property to it, then place a " +
             "token with create_token.";
@@ -57,7 +42,7 @@ namespace NordvikManager.Services.Agents.Tools
                 ["content"] = new JsonObject
                 {
                     ["type"] = "object",
-                    ["description"] = "The token file: a JSON object with at least \"name\" and \"object\" (see get_token_format).",
+                    ["description"] = "The token file: a JSON object with at least \"name\" and \"object\" (get_guide tokens).",
                 },
                 ["key"] = new JsonObject
                 {

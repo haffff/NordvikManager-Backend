@@ -149,25 +149,13 @@ namespace NordvikManager.Services.Agents.Tools
             "(.html, .css, .js), or a stylesheet that restyles the game (.css). The key's extension says which, e.g. " +
             "{ key: \"handout_letter.md\", content: \"...\" }. An existing key needs replace: true (read_material it first " +
             "to change it); open games take a replaced stylesheet straight away. Token files go through save_token_file, " +
-            "which checks them. Yours if you don't run the game. " + StylingHelp;
-
-        /// <summary>How a GM's AI recolours the game: what Central's user guide (custom-styling) says, in short.</summary>
-        public const string StylingHelp =
-            "Restyling the game (GM): write a .css material, then add its id to the game's stylesheets with " +
-            "update_game_settings { customStylesheets } (keep the ids already there). The quickest change is the colour " +
-            "variables: :root { --nordvik-background-color; --nordvik-surface; --nordvik-surface-raised; --nordvik-border; " +
-            "--nordvik-text-color; --nordvik-accent (the highlight colour); --nordvik-toolbar; --nordvik-dock-panel; " +
-            "--nordvik-dock-tab } and, for buttons, inputs, menus and dialogs, :root, .dark { --chakra-colors-bg-panel; " +
-            "--chakra-colors-fg; --chakra-colors-border }. No !important needed. url() may only point at data: URIs or " +
-            "this game's materials (others are dropped), @import is ignored, and the battle map (a canvas) can't be " +
-            "styled. A broken theme: open the game with ?nostyles. All variables and selectors: " +
-            "https://nordvikmanager.pl/user-guide/custom-styling";
+            "which checks them. For a stylesheet read get_guide styling first. Yours if you don't run the game.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("key", "string", "The material's key with its extension, e.g. \"notes_session3.md\" (letters, digits, _ . -).", true),
             ("content", "string", $"The file's text (up to {MaxBytes / 1024} KB).", true),
             ("name", "string", "The name shown in Materials (default: the key).", false),
             ("replace", "boolean", "Overwrite the material with this key if there is one.", false),
-            (AgentFolders.ArgName, "string", "A Materials folder to put it in (a path; it must exist: create_folder).", false));
+            (AgentFolders.ArgName, "string", "A Materials folder to put it in (a path that exists).", false));
         public bool ReadOnly => false;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)

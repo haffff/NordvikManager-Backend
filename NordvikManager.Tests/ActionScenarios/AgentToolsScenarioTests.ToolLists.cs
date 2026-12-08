@@ -25,7 +25,7 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Contains("read_event_log", gmTools);
             Assert.DoesNotContain("play_sound", playerTools);
             Assert.DoesNotContain("set_permissions", playerTools);
-            Assert.DoesNotContain("create_folder", playerTools);
+            Assert.DoesNotContain("folders", playerTools);
             Assert.Contains("send_chat", playerTools);
             Assert.Contains("write_material", playerTools); // their own materials
             Assert.True(playerTools.Count < gmTools.Count);
@@ -49,6 +49,31 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Contains("play_sound", offered);
             var catalog = services.GetRequiredService<IAgentToolCatalog>();
             Assert.All(catalog.Tools.Where(t => t.ChangesGame), t => Assert.DoesNotContain(t.Name, offered));
+        }
+
+        [Theory]
+        [InlineData("tokens", "# Token files")]
+        [InlineData("styling", "--nordvik-accent")]
+        [InlineData("layouts", "turn order")]
+        [InlineData("drawing", "CENTRE")]
+        public async Task GetGuide_GivesEachTopic_ToAnyPlayer(string topic, string expected)
+        {
+            var result = await Run(player, "get_guide", new { topic });
+
+            Assert.False(result.IsError, result.Text);
+            Assert.Contains(expected, result.Text);
+        }
+
+        [Fact]
+        public async Task GetGuide_AndFolders_NameTheirChoices_WhenGivenAWrongOne()
+        {
+            var guide = await Run(gm, "get_guide", new { topic = "dragons" });
+            Assert.True(guide.IsError);
+            Assert.Contains("styling", guide.Text);
+
+            var folders = await Run(gm, "folders", new { op = "rename", panel = "cards", path = "x" });
+            Assert.True(folders.IsError);
+            Assert.Contains("create, file, update, delete", folders.Text);
         }
     }
 }

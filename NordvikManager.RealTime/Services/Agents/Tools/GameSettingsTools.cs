@@ -32,9 +32,7 @@ namespace NordvikManager.Services.Agents.Tools
             ["characterSheetTemplate"] = (Kind.Text, "The template (id, see list_templates) players' character sheets are made from."),
             ["disallowPlayerLayouts"] = (Kind.Bool, "Players may not save their own layouts."),
             ["saveLayoutOnExit"] = (Kind.Bool, "Remember each player's layout when they leave."),
-            ["customStylesheets"] = (Kind.IdList, "The game's stylesheets, for every player, in order: the ids of .css " +
-                "materials (write_material), e.g. [\"<id>\"]; [] for none. Replaces the list: keep the ids already there " +
-                "(get_game_overview's properties)."),
+            ["customStylesheets"] = (Kind.IdList, "CSS material ids, in order; replaces the list (get_guide styling)."),
         };
 
         /// <summary>A property of the game that is one of its settings (not a free value such as "weather").</summary>
@@ -47,7 +45,7 @@ namespace NordvikManager.Services.Agents.Tools
             "Changes the game's settings: its name, description, picture and color, distances " +
             "(grid squares, unit), character sheets, layout rules and stylesheets (customStylesheets: the game's look). " +
             "Only what you give changes. The password and script rights are not offered: the GM sets those in Settings > Game. " +
-            "To restyle the game, see write_material.";
+            "To restyle the game: get_guide styling.";
         public JsonObject InputSchema
         {
             get

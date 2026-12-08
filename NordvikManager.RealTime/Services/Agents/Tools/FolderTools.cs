@@ -50,20 +50,58 @@ namespace NordvikManager.Services.Agents.Tools
             });
     }
 
-    public sealed class CreateFolderTool : IAgentTool
+    public sealed class FoldersTool : IAgentTool
     {
-        public string Name => "create_folder";
-        public bool RunsGameOnly => true;
-        public string Description =>
-            "Makes a folder in a panel (" + AgentFolderPanels.PanelHelp + "), e.g. { panel: \"cards\", path: \"NPCs/Villagers\" }: " +
-            "the folders on the path are made where missing. Move things into it with move_to_folder.";
-        public JsonObject InputSchema => AgentArgs.Schema(
-            ("panel", "string", AgentFolderPanels.PanelHelp, true),
-            ("path", "string", "The folder, as a path: \"NPCs\" or \"NPCs/Villagers\".", true));
-        public bool ReadOnly => false;
-        public bool ChangesGame => true;
+        private static readonly Dictionary<string, Func<AgentToolContext, JsonElement, Task<AgentToolResult>>> Ops = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["create"] = CreateFolder.RunAsync,
+            ["file"] = MoveToFolder.RunAsync,
+            ["update"] = UpdateFolder.RunAsync,
+            ["delete"] = DeleteFolder.RunAsync,
+        };
 
-        public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public string Name => "folders";
+        public bool RunsGameOnly => true;
+        public bool ChangesGame => true;
+        public bool ReadOnly => false;
+        public string Description =>
+            "Organises a panel's folders (the list tools show each item's folder). op: \"create\" a folder (path; missing " +
+            "parents too); \"file\" items into one (ids, folder; \"/\" for the top level); \"update\" a folder (path, then a new " +
+            "name and/or moveTo another folder or \"/\"); \"delete\" an empty folder (path). " +
+            "E.g. { op: \"file\", panel: \"cards\", ids: [\"...\"], folder: \"NPCs/Villagers\" }.";
+        public JsonObject InputSchema
+        {
+            get
+            {
+                var schema = AgentArgs.Schema(
+                    ("op", "string", "create, file, update or delete.", true),
+                    ("panel", "string", AgentFolderPanels.PanelHelp, true),
+                    ("path", "string", "The folder, as a path: \"NPCs/Villagers\" (create, update, delete).", false),
+                    ("folder", "string", "file: the folder to put them in, or \"/\".", false),
+                    ("name", "string", "update: its new name.", false),
+                    ("moveTo", "string", "update: the folder to move it into, or \"/\".", false));
+                schema["properties"]!.AsObject()["ids"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["items"] = new JsonObject { ["type"] = "string" },
+                    ["description"] = $"file: the ids of what to move (up to {MoveToFolder.MaxItems}).",
+                };
+                return schema;
+            }
+        }
+
+        public Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        {
+            var op = AgentArgs.RequiredString(args, "op").Trim();
+            return Ops.TryGetValue(op, out var run)
+                ? run(context, args)
+                : throw new AgentToolException("\"op\" is one of: create, file, update, delete.");
+        }
+    }
+
+    internal static class CreateFolder
+    {
+        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var (panel, entryType) = AgentFolderPanels.Panel(args);
             var path = AgentFolders.Normalize(AgentArgs.String(args, "path"));
@@ -99,37 +137,11 @@ namespace NordvikManager.Services.Agents.Tools
         }
     }
 
-    public sealed class MoveToFolderTool : IAgentTool
+    internal static class MoveToFolder
     {
         public const int MaxItems = 50;
 
-        public string Name => "move_to_folder";
-        public bool RunsGameOnly => true;
-        public string Description =>
-            "Moves cards, templates, materials, maps, playlists... (by id) into a folder of their panel, or to the top level " +
-            "with folder \"/\", e.g. { panel: \"cards\", ids: [\"...\"], folder: \"NPCs/Villagers\" }. The folder must exist " +
-            "(create_folder). To move a folder itself, use update_folder.";
-        public JsonObject InputSchema
-        {
-            get
-            {
-                var schema = AgentArgs.Schema(
-                    ("panel", "string", AgentFolderPanels.PanelHelp, true),
-                    ("folder", "string", "The folder's path, or \"/\" for the top level.", true));
-                schema["properties"]!.AsObject()["ids"] = new JsonObject
-                {
-                    ["type"] = "array",
-                    ["items"] = new JsonObject { ["type"] = "string" },
-                    ["description"] = $"The ids of what to move (up to {MaxItems}).",
-                };
-                schema["required"]!.AsArray().Add("ids");
-                return schema;
-            }
-        }
-        public bool ReadOnly => false;
-        public bool ChangesGame => true;
-
-        public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var (panel, entryType) = AgentFolderPanels.Panel(args);
             var ids = new List<Guid>();
@@ -159,22 +171,9 @@ namespace NordvikManager.Services.Agents.Tools
         }
     }
 
-    public sealed class UpdateFolderTool : IAgentTool
+    internal static class UpdateFolder
     {
-        public string Name => "update_folder";
-        public bool RunsGameOnly => true;
-        public string Description =>
-            "Renames a folder of a panel, or moves it (with what's in it) into another folder, or to the top level with " +
-            "moveTo \"/\": e.g. { panel: \"cards\", path: \"NPCs\", name: \"People\" }.";
-        public JsonObject InputSchema => AgentArgs.Schema(
-            ("panel", "string", AgentFolderPanels.PanelHelp, true),
-            ("path", "string", "The folder's path now.", true),
-            ("name", "string", "Its new name.", false),
-            ("moveTo", "string", "The folder to move it into (a path), or \"/\" for the top level.", false));
-        public bool ReadOnly => false;
-        public bool ChangesGame => true;
-
-        public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var (_, entryType) = AgentFolderPanels.Panel(args);
             var folders = await AgentFolders.LoadAsync(context, entryType);
@@ -219,19 +218,9 @@ namespace NordvikManager.Services.Agents.Tools
         }
     }
 
-    public sealed class DeleteFolderTool : IAgentTool
+    internal static class DeleteFolder
     {
-        public string Name => "delete_folder";
-        public bool RunsGameOnly => true;
-        public string Description =>
-            "Removes an empty folder of a panel (move what's in it out first, with move_to_folder or update_folder).";
-        public JsonObject InputSchema => AgentArgs.Schema(
-            ("panel", "string", AgentFolderPanels.PanelHelp, true),
-            ("path", "string", "The folder's path.", true));
-        public bool ReadOnly => false;
-        public bool ChangesGame => true;
-
-        public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var (_, entryType) = AgentFolderPanels.Panel(args);
             var folders = await AgentFolders.LoadAsync(context, entryType);

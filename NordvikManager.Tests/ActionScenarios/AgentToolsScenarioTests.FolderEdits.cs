@@ -25,27 +25,27 @@ namespace NordvikManager.Tests.ActionScenarios
             var goblin = await NewCard("Goblin");
             var innkeeper = await NewCard("Innkeeper");
 
-            var made = await RunOk(gm, "create_folder", new { panel = "cards", path = "NPCs/Villagers" });
+            var made = await RunOk(gm, "folders", new { op = "create", panel = "cards", path = "NPCs/Villagers" });
             Assert.Equal(2, made["created"]!.Value<int>());
-            Assert.Equal(0, (await RunOk(gm, "create_folder", new { panel = "Cards", path = "/NPCs/" }))["created"]!.Value<int>());
+            Assert.Equal(0, (await RunOk(gm, "folders", new { op = "create", panel = "Cards", path = "/NPCs/" }))["created"]!.Value<int>());
             Assert.Contains(sent, c => c.Command.Command == WebSocketCommandNames.TreeAdd);
 
-            await RunOk(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin, innkeeper }, folder = "npcs/villagers" });
+            await RunOk(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin, innkeeper }, folder = "npcs/villagers" });
             Assert.Equal("NPCs/Villagers", await CardFolder("Goblin"));
             Assert.Equal("NPCs/Villagers", await CardFolder("Innkeeper"));
 
-            await RunOk(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin }, folder = "/" });
+            await RunOk(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin }, folder = "/" });
             Assert.Null(await CardFolder("Goblin"));
 
-            var missing = await Run(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin }, folder = "Monsters" });
+            var missing = await Run(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin }, folder = "Monsters" });
             Assert.True(missing.IsError);
             Assert.Contains("NPCs/Villagers", missing.Text);
 
-            var stranger = await Run(gm, "move_to_folder", new { panel = "cards", ids = new[] { Guid.NewGuid() }, folder = "NPCs" });
+            var stranger = await Run(gm, "folders", new { op = "file", panel = "cards", ids = new[] { Guid.NewGuid() }, folder = "NPCs" });
             Assert.True(stranger.IsError);
             Assert.Contains("Not in the cards panel", stranger.Text);
 
-            var badPanel = await Run(gm, "create_folder", new { panel = "dice", path = "x" });
+            var badPanel = await Run(gm, "folders", new { op = "create", panel = "dice", path = "x" });
             Assert.True(badPanel.IsError);
             Assert.Contains("materials", badPanel.Text);
         }
@@ -54,23 +54,23 @@ namespace NordvikManager.Tests.ActionScenarios
         public async Task UpdateFolder_RenamesAndMoves_ButNeverIntoItself()
         {
             var goblin = await NewCard("Goblin");
-            await RunOk(gm, "create_folder", new { panel = "cards", path = "NPCs/Monsters" });
-            await RunOk(gm, "create_folder", new { panel = "cards", path = "Bestiary" });
-            await RunOk(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin }, folder = "NPCs/Monsters" });
+            await RunOk(gm, "folders", new { op = "create", panel = "cards", path = "NPCs/Monsters" });
+            await RunOk(gm, "folders", new { op = "create", panel = "cards", path = "Bestiary" });
+            await RunOk(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin }, folder = "NPCs/Monsters" });
 
-            var renamed = await RunOk(gm, "update_folder", new { panel = "cards", path = "NPCs/Monsters", name = "Foes" });
+            var renamed = await RunOk(gm, "folders", new { op = "update", panel = "cards", path = "NPCs/Monsters", name = "Foes" });
             Assert.Equal("NPCs/Foes", renamed["folder"]!.ToString());
             Assert.Equal("NPCs/Foes", await CardFolder("Goblin"));
 
-            var moved = await RunOk(gm, "update_folder", new { panel = "cards", path = "NPCs/Foes", moveTo = "Bestiary" });
+            var moved = await RunOk(gm, "folders", new { op = "update", panel = "cards", path = "NPCs/Foes", moveTo = "Bestiary" });
             Assert.Equal("Bestiary/Foes", moved["folder"]!.ToString());
             Assert.Equal("Bestiary/Foes", await CardFolder("Goblin"));
 
-            var loop = await Run(gm, "update_folder", new { panel = "cards", path = "Bestiary", moveTo = "Bestiary/Foes" });
+            var loop = await Run(gm, "folders", new { op = "update", panel = "cards", path = "Bestiary", moveTo = "Bestiary/Foes" });
             Assert.True(loop.IsError);
             Assert.Contains("itself", loop.Text);
 
-            await RunOk(gm, "update_folder", new { panel = "cards", path = "Bestiary/Foes", moveTo = "/" });
+            await RunOk(gm, "folders", new { op = "update", panel = "cards", path = "Bestiary/Foes", moveTo = "/" });
             Assert.Equal("Foes", await CardFolder("Goblin"));
         }
 
@@ -78,17 +78,17 @@ namespace NordvikManager.Tests.ActionScenarios
         public async Task DeleteFolder_RemovesOnlyEmptyFolders()
         {
             var goblin = await NewCard("Goblin");
-            await RunOk(gm, "create_folder", new { panel = "cards", path = "NPCs/Monsters" });
-            await RunOk(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin }, folder = "NPCs/Monsters" });
+            await RunOk(gm, "folders", new { op = "create", panel = "cards", path = "NPCs/Monsters" });
+            await RunOk(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin }, folder = "NPCs/Monsters" });
 
-            var full = await Run(gm, "delete_folder", new { panel = "cards", path = "NPCs/Monsters" });
+            var full = await Run(gm, "folders", new { op = "delete", panel = "cards", path = "NPCs/Monsters" });
             Assert.True(full.IsError);
             Assert.Contains("isn't empty", full.Text);
-            Assert.True((await Run(gm, "delete_folder", new { panel = "cards", path = "NPCs" })).IsError);
+            Assert.True((await Run(gm, "folders", new { op = "delete", panel = "cards", path = "NPCs" })).IsError);
 
-            await RunOk(gm, "move_to_folder", new { panel = "cards", ids = new[] { goblin }, folder = "/" });
-            await RunOk(gm, "delete_folder", new { panel = "cards", path = "NPCs/Monsters" });
-            await RunOk(gm, "delete_folder", new { panel = "cards", path = "NPCs" });
+            await RunOk(gm, "folders", new { op = "file", panel = "cards", ids = new[] { goblin }, folder = "/" });
+            await RunOk(gm, "folders", new { op = "delete", panel = "cards", path = "NPCs/Monsters" });
+            await RunOk(gm, "folders", new { op = "delete", panel = "cards", path = "NPCs" });
             Assert.Empty((await RunOk(gm, "list_cards"))["folders"]!);
         }
 
@@ -97,10 +97,10 @@ namespace NordvikManager.Tests.ActionScenarios
         {
             Folder(TreeEntryTypes.Card, "NPCs");
 
-            var create = await Run(player, "create_folder", new { panel = "cards", path = "Mine" });
+            var create = await Run(player, "folders", new { op = "create", panel = "cards", path = "Mine" });
             Assert.True(create.IsError);
             Assert.Contains("runs the game", create.Text);
-            Assert.True((await Run(player, "delete_folder", new { panel = "cards", path = "NPCs" })).IsError);
+            Assert.True((await Run(player, "folders", new { op = "delete", panel = "cards", path = "NPCs" })).IsError);
         }
     }
 }
