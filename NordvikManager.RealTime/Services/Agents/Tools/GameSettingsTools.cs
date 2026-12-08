@@ -13,8 +13,7 @@ namespace NordvikManager.Services.Agents.Tools
 {
     /// <summary>
     /// The game's settings as Settings > Game saves them: the name through settings_game, the rest
-    /// as properties of the game. Only an allow-list: never the password, nor untrustedClientScripts
-    /// (it lets cards run any code, so only a GM turns it on, by hand).
+    /// as properties of the game. Only an allow-list: never the password.
     /// </summary>
     public sealed class UpdateGameSettingsTool : IAgentTool
     {
@@ -71,7 +70,7 @@ namespace NordvikManager.Services.Agents.Tools
                         name = AgentArgs.RequiredString(args, "name").Trim();
                     else if (Settings.TryGetValue(item.Name, out var setting))
                         values.Add((item.Name, Value(args, item.Name, setting.Kind)));
-                    else if (item.Name is "password" or "untrustedClientScripts")
+                    else if (item.Name == "password")
                         throw new AgentToolException($"\"{item.Name}\" is not changed by AIs: the GM sets it in Settings > Game.");
                     else
                         throw new AgentToolException($"Unknown setting \"{item.Name}\". Known: name, {string.Join(", ", Settings.Keys)}.");
