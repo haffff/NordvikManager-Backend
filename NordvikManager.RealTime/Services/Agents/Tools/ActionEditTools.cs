@@ -47,9 +47,10 @@ namespace NordvikManager.Services.Agents.Tools
         }
 
         public string Name => "update_action";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only. Changes an action: its name, description, hook or steps (written as " + CreateActionTool.GuideUrl +
+            "Changes an action: its name, description, hook or steps (written as " + CreateActionTool.GuideUrl +
             " says). Only what you give changes. Its id comes from list_actions or create_action. Changing the hook, " +
             "its filter or the steps of an action that's on switches it off: enable_action turns it back on, only when " +
             "the user asked for it.";

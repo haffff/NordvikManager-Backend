@@ -56,13 +56,8 @@ namespace NordvikManager.Services.Agents.Tools
         public string Name => "create_layout";
         public bool ChangesGame => true;
         public string Description =>
-            "Saves a layout (an arrangement of panels) from a preset (\"combat\", \"exploration\", \"roleplay\") or a spec: " +
-            "a tree of {\"split\": \"columns\"|\"rows\", \"items\": [...]} whose leaves are {\"panels\": [\"map\"], \"size\": 65} " +
-            "(size: percent of the parent; several panels become tabs). Panels: map, chat, dice, turn order, players, cards, " +
-            "tools, templates, views, actions, materials, playlists, soundboard, maps, layouts, properties, log. " +
-            "Example: {\"split\":\"columns\",\"items\":[{\"panels\":[\"map\"],\"size\":70},{\"split\":\"rows\",\"items\":" +
-            "[{\"panels\":[\"turn order\"]},{\"panels\":[\"chat\",\"dice\"]}]}]}. Show it to everyone with apply_layout. " +
-            "Players may save their own layouts unless the game forbids it. Returns its id.";
+            "Saves a layout (an arrangement of panels) from a preset (\"combat\", \"exploration\", \"roleplay\") or a spec " +
+            "(read get_guide layouts first). Show it to everyone with apply_layout. Returns its id.";
         public JsonObject InputSchema
         {
             get
@@ -76,7 +71,7 @@ namespace NordvikManager.Services.Agents.Tools
                 schema["properties"]!["spec"] = new JsonObject
                 {
                     ["type"] = "object",
-                    ["description"] = "The arrangement: {\"split\": \"columns\"|\"rows\", \"items\": [...]} or {\"panels\": [...]}.",
+                    ["description"] = "The arrangement (get_guide layouts).",
                 };
                 return schema;
             }
@@ -141,9 +136,10 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class ApplyLayoutTool : IAgentTool
     {
         public string Name => "apply_layout";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only. Switches everyone in the game (you too) to a layout now; it's shared with the players so they can load it.";
+            "Switches everyone in the game (you too) to a layout now; it's shared with the players so they can load it.";
         public JsonObject InputSchema => AgentArgs.Schema(("layoutId", "string", "The layout (list_layouts, create_layout).", true));
         public bool ReadOnly => false;
 
@@ -159,6 +155,7 @@ namespace NordvikManager.Services.Agents.Tools
     public sealed class SetDefaultLayoutTool : IAgentTool
     {
         public string Name => "set_default_layout";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
             "Makes a layout the one players get on joining: the game's default (needs Edit on the layout), or with playerId " +

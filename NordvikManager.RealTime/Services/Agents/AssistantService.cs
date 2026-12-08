@@ -273,7 +273,9 @@ namespace NordvikManager.Services.Agents
                 new() { ["role"] = "system", ["content"] = SystemPrompt(config.GameName, asker, actor) },
                 new() { ["role"] = "user", ["content"] = question },
             };
-            var tools = new JsonArray(catalog.Tools.Select(t => (JsonNode)new JsonObject
+            var call = new AgentCall { GameId = gameId, Actor = actor, Origin = AgentOrigin.Assistant, InitiatedBy = asker.Name };
+            // Only the tools the actor may use now: every round sends them all to the provider.
+            var tools = new JsonArray((await catalog.ToolsForAsync(call)).Select(t => (JsonNode)new JsonObject
             {
                 ["type"] = "function",
                 ["function"] = new JsonObject
@@ -283,7 +285,6 @@ namespace NordvikManager.Services.Agents
                     ["parameters"] = t.InputSchema.DeepClone(),
                 },
             }).ToArray());
-            var call = new AgentCall { GameId = gameId, Actor = actor, Origin = AgentOrigin.Assistant, InitiatedBy = asker.Name };
 
             // MaxToolRounds is the tool calls one question may make, however the model groups them.
             var callsLeft = config.MaxToolRounds;

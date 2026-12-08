@@ -27,6 +27,12 @@ namespace NordvikManager.Services.Agents
         bool Destructive => false;
         /// <summary>Builds or changes the game itself (not just playing in it): needs the game's "allow AI game changes" switch.</summary>
         bool ChangesGame => false;
+        /// <summary>
+        /// For who runs the game only (the owner, or Edit on the game): left out of everyone else's
+        /// tool list, and refused before it runs (<see cref="IAgentToolCatalog.ToolsForAsync"/>).
+        /// Only for tools whose commands need Edit on the game itself.
+        /// </summary>
+        bool RunsGameOnly => false;
 
         Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args);
     }

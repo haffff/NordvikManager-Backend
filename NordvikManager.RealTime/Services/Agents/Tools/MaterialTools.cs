@@ -24,10 +24,12 @@ namespace NordvikManager.Services.Agents.Tools
             "Lists the game's materials (pictures, sounds, token files, card pages and other files) you can see: " +
             "your own, or all of them if you run the game. Each has an id, a key (the name actions, cards and token " +
             "files refer to it by, when it has one), a name and a type. kind narrows it: \"json\" for token files and " +
-            "other data, \"text\", \"image\", \"audio\" or \"video\". Read one with read_material.";
+            "other data, \"text\", \"image\", \"audio\" or \"video\". Each says the folder it's in (as in the Materials " +
+            "panel), and the answer lists every folder: folder narrows it to one. Read one with read_material.";
         public JsonObject InputSchema => AgentArgs.Schema(
             ("kind", "string", "json, text, image, audio, video, or any (default).", false),
             ("search", "string", "Only materials whose name or key contains this (case ignored).", false),
+            (AgentFolders.ArgName, "string", AgentFolders.ArgHelp, false),
             ("limit", "integer", $"How many to list (1-{MaxListed}, default 50).", false));
         public bool ReadOnly => true;
 
@@ -44,8 +46,11 @@ namespace NordvikManager.Services.Agents.Tools
                 GameId = context.GameId,
                 Player = context.Call.Actor,
             });
+            var folders = await AgentFolders.LoadAsync(context, AgentFolders.Materials);
+            var inFolder = folders.Filter(args);
 
             var matching = resources
+                .Where(r => inFolder(r.Id))
                 .Where(r => kind == "any" || AgentMaterials.KindOf(r.MimeType, r.Key ?? r.Name) == kind)
                 .Where(r => string.IsNullOrEmpty(search)
                     || (r.Name?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
@@ -62,8 +67,10 @@ namespace NordvikManager.Services.Agents.Tools
                     key = r.Key,
                     name = r.Name,
                     type = AgentMaterials.KindOf(r.MimeType, r.Key ?? r.Name),
+                    folder = folders.Of(r.Id),
                     owner = r.PlayerName,
                 }),
+                folders = folders.Folders,
             });
         }
     }

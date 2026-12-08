@@ -1,6 +1,5 @@
 using NordvikManager.Application.Commands.Game.Player.GetPlayer;
 using NordvikManager.Application.Commands.Playlist.AddPlaylist;
-using NordvikManager.Application.Commands.Playlist.AdvancePlaylistTrack;
 using NordvikManager.Application.Commands.Playlist.DeletePlaylist;
 using NordvikManager.Application.Commands.Playlist.GetPlaylists;
 using NordvikManager.Application.Commands.Playlist.PausePlaylist;
@@ -226,59 +225,13 @@ namespace NordvikManager.Api.Endpoints
             if (playerResult?.Player == null)
                 return ApiResult.BadRequest();
 
-            var lobby = _lobbyService.GetLobby(gameId);
-            if (lobby == null || !lobby.ActivePlaylistPlaybacks.TryGetValue(request.PlaylistId, out var state))
-                return ApiResult.Ok(new { ended = true });
-
-            // Idempotency guard: if the caller's assumed current-track-index no longer
-            // matches the authoritative in-memory state, someone else already advanced
-            // this playlist (e.g. a second GM tab reacting to the same track ending) —
-            // no-op rather than skip a track ahead.
-            if (request.FromTrackIndex.HasValue && request.FromTrackIndex.Value != state.CurrentTrackIndex)
-                return ApiResult.Ok(new { ended = false, skipped = true });
-
-            // Concurrent playlists play all their tracks at once: there is no next or previous.
-            if (state.Mode == PlaybackMode.Concurrent)
-                return ApiResult.Ok(new { ended = false, skipped = true });
-
-            var result = await mediator.Send(new AdvancePlaylistTrackCommand
-            {
-                GameId = gameId,
-                Player = playerResult.Player,
-                PlaylistId = request.PlaylistId,
-                CurrentTrackOrder = state.TrackOrder,
-                CurrentTrackIndex = state.CurrentTrackIndex,
-                Shuffle = state.Shuffle,
-                Repeat = state.Repeat,
-                Back = back,
-            });
+            var result = await _playbackService.ChangeTrackAsync(mediator, _lobbyService.GetLobby(gameId), playerResult.Player,
+                request.PlaylistId, back, request.FromTrackIndex);
 
             if (result.Response != CommandResponse.Ok)
                 return ApiResult.Ok(new { response = result.Response });
-
-            if (result.Unchanged)
+            if (result.Skipped)
                 return ApiResult.Ok(new { ended = false, skipped = true });
-
-            if (result.Ended)
-            {
-                lobby.ActivePlaylistPlaybacks.TryRemove(request.PlaylistId, out _);
-                await BroadcastPlaylist(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.PlaylistStop,
-                    new { playlistId = request.PlaylistId });
-            }
-            else
-            {
-                state.TrackOrder = result.NextTrackOrder;
-                state.CurrentTrackIndex = result.NextTrackIndex;
-                state.CurrentTrackStartedAtUtc = DateTime.UtcNow;
-                // Clients start the new track at once, so skipping a paused playlist resumes it.
-                state.IsPaused = false;
-                if (result.NextTrackId.HasValue && result.NextTrackName != null)
-                    state.TrackNames[result.NextTrackId.Value] = result.NextTrackName;
-
-                // Players may get less than GMs (hidden names, no upcoming tracks).
-                await lobby.SendToEachAsync(WebSockets.Core.WebSocketCommandNames.PlaylistTrackChange, state.TrackChangeMessage);
-            }
-
             return ApiResult.Ok(new { ended = result.Ended });
         }
 

@@ -113,9 +113,10 @@ namespace NordvikManager.Services.Agents.Tools
         }
 
         public string Name => "create_action";
+        public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "GM only. Adds an action (a list of steps the GM's server runs: roll dice, ask a player to pick tokens, " +
+            "Adds an action (a list of steps the GM's server runs: roll dice, ask a player to pick tokens, " +
             "change properties, post to chat...) to the game. Write it exactly as the guide for AI assistants says: " +
             GuideUrl + " (read it first; never guess a step type or field). The action is added switched off: " +
             "tell the GM to switch it on in Addons > Actions if it has a hook. Run it with run_action.";

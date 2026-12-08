@@ -72,7 +72,7 @@ namespace NordvikManager.Tests.ActionScenarios
                 sp.GetRequiredService<IServiceScopeFactory>(), registry, NullLogger<AgentToolCatalog>.Instance));
             collection.AddSingleton<IAssistantService, AssistantService>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
-            collection.AddSingleton(new Mock<IPlaybackService>().Object);
+            collection.AddSingleton<IPlaybackService, NordvikManager.Services.Implementations.PlaybackService>();
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly
                 .GetType("NordvikManager.Services.Implementations.ActionProcessingService")!);
             foreach (var type in typeof(GameLobby).Assembly.GetTypes().Where(t => !t.IsAbstract && t.IsClass))

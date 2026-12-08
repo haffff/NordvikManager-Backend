@@ -106,9 +106,9 @@ namespace NordvikManager.Tests.ActionScenarios
         }
 
         [Fact]
-        public async Task GetTokenFormat_GivesTheGuideAndTheSchema()
+        public async Task GetGuide_Tokens_GivesTheGuideAndTheSchema()
         {
-            var result = await Run(player, "get_token_format");
+            var result = await Run(player, "get_guide", new { topic = "tokens" });
 
             Assert.False(result.IsError, result.Text);
             Assert.Contains("# Token files", result.Text);
@@ -203,7 +203,7 @@ namespace NordvikManager.Tests.ActionScenarios
         {
             Assert.True(Tool("list_materials").ReadOnly);
             Assert.True(Tool("read_material").ReadOnly);
-            Assert.True(Tool("get_token_format").ReadOnly);
+            Assert.True(Tool("get_guide").ReadOnly);
             Assert.False(Tool("save_token_file").ReadOnly);
             Assert.True(Tool("save_token_file").ChangesGame);
         }

@@ -6,6 +6,8 @@ using NordvikManager.Domain.Enums;
 using NordvikManager.Controllers.Requests;
 using NordvikManager.Domain.Entities.Auth;
 using NordvikManager.Services;
+using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Interfaces;
 using MediatR;
 using Newtonsoft.Json.Linq;
 using System;
@@ -19,11 +21,14 @@ namespace NordvikManager.Api.Endpoints
     {
         private readonly IMediator mediator;
         private readonly ILobbyService _lobbyService;
+        private readonly IPlaybackService _playback;
 
-        public SoundboardEndpoints(IMediator mediator, ILobbyService lobbyService)
+        // The playback service is stateless: hosts that don't pass one get their own.
+        public SoundboardEndpoints(IMediator mediator, ILobbyService lobbyService, IPlaybackService? playback = null)
         {
             this.mediator = mediator;
             _lobbyService = lobbyService;
+            _playback = playback ?? new PlaybackService();
         }
 
         [ApiRoute("POST", "api/Soundboard/PlaySound")]
@@ -33,32 +38,8 @@ namespace NordvikManager.Api.Endpoints
             if (playerResult?.Player == null)
                 return ApiResult.BadRequest();
 
-            var result = await mediator.Send(new PlaySoundCommand
-            {
-                GameId = gameId,
-                Player = playerResult.Player,
-                ResourceId = request.ResourceId,
-            });
-
-            if (result == CommandResponse.Ok)
-            {
-                // The GM's volume (the file's own, times the soundboard's it was played from),
-                // and whether that soundboard loops it.
-                var playback = await mediator.Send(new GetSoundPlaybackCommand
-                {
-                    GameId = gameId,
-                    ResourceId = request.ResourceId,
-                    SoundboardId = request.SoundboardId,
-                });
-
-                await BroadcastSound(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.SoundPlay, new
-                {
-                    resourceId = request.ResourceId,
-                    playedBy = playerResult.Player.Id,
-                    volume = playback.Volume,
-                    loop = playback.Loop,
-                });
-            }
+            var result = await _playback.PlaySoundAsync(mediator, gameId, _lobbyService.GetLobby(gameId), playerResult.Player,
+                request.ResourceId, request.SoundboardId);
 
             return ApiResult.Ok(new { response = result });
         }
@@ -70,18 +51,7 @@ namespace NordvikManager.Api.Endpoints
             if (playerResult?.Player == null)
                 return ApiResult.BadRequest();
 
-            var result = await mediator.Send(new StopSoundCommand
-            {
-                GameId = gameId,
-                Player = playerResult.Player,
-                ResourceId = request.ResourceId,
-            });
-
-            if (result == CommandResponse.Ok)
-            {
-                await BroadcastSound(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.SoundStop,
-                    new { resourceId = request.ResourceId });
-            }
+            var result = await _playback.StopSoundAsync(mediator, gameId, _lobbyService.GetLobby(gameId), playerResult.Player, request.ResourceId);
 
             return ApiResult.Ok(new { response = result });
         }
@@ -94,30 +64,9 @@ namespace NordvikManager.Api.Endpoints
             if (playerResult?.Player == null)
                 return ApiResult.BadRequest();
 
-            var result = await mediator.Send(new StopSoundCommand { GameId = gameId, Player = playerResult.Player });
-
-            if (result == CommandResponse.Ok)
-                await BroadcastSound(gameId, playerResult.Player, WebSockets.Core.WebSocketCommandNames.SoundStopAll, new { });
+            var result = await _playback.StopSoundAsync(mediator, gameId, _lobbyService.GetLobby(gameId), playerResult.Player, null);
 
             return ApiResult.Ok(new { response = result });
-        }
-
-        private async Task BroadcastSound(Guid gameId, NordvikManager.Application.DataTransferObjects.Game.PlayerDTO player, string command, object data)
-        {
-            var lobby = _lobbyService.GetLobby(gameId);
-            if (lobby == null)
-                return;
-
-            // `data` deliberately never places resourceId under a bare "id"/"parentId" key —
-            // Resources can receive per-entity Permission rows, which would restrict
-            // HandlePostCommand's broadcast to only players with Read on that resource,
-            // breaking "heard by everyone connected to the game."
-            await lobby.HandlePostCommand(player, new WebSockets.WebSocketCommand
-            {
-                Command = command,
-                Result = WebSockets.Core.WebSocketCommandNames.ResultOk,
-                Data = JToken.FromObject(data),
-            });
         }
 
         private async Task<GetPlayerCommandResponse> GetPlayerIfExists(Guid? gameID, User user)

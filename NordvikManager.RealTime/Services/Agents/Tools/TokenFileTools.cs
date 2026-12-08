@@ -19,33 +19,18 @@ namespace NordvikManager.Services.Agents.Tools
     // Token files for AIs: how they work (the guide and the schema) and saving one, checked
     // against the schema the token editor uses, so a broken file never reaches a map.
 
-    public sealed class GetTokenFormatTool : IAgentTool
-    {
-        public string Name => "get_token_format";
-        public string Description =>
-            "How token files work (the JSON a token is drawn from: its picture, bars, labels, status icons, " +
-            "quick-edit fields), with the full JSON Schema they're checked against. Read it before writing or " +
-            "changing a token file with save_token_file.";
-        public JsonObject InputSchema => AgentArgs.Schema();
-        public bool ReadOnly => true;
-
-        public Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args) =>
-            Task.FromResult(AgentToolResult.Ok(
-                TokenFileFormat.Guide + "\n## The JSON Schema\n" + TokenFileFormat.SchemaText));
-    }
-
     public sealed class SaveTokenFileTool : IAgentTool
     {
         /// <summary>The largest token file saved (the token editor's own files are tens of KB).</summary>
         public const int MaxBytes = 512 * 1024;
 
-        private static readonly Regex KeyPattern = new("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$", RegexOptions.CultureInvariant);
+        internal static readonly Regex KeyPattern = new("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$", RegexOptions.CultureInvariant);
 
         public string Name => "save_token_file";
         public bool ChangesGame => true;
         public string Description =>
             "Saves a token file as a game material, after checking it against the token schema (read " +
-            "get_token_format first). Problems come back as \"/path: problem\" and nothing is saved; checkOnly: " +
+            "get_guide tokens first). Problems come back as \"/path: problem\" and nothing is saved; checkOnly: " +
             "true only checks. A new key makes a new file; an existing key needs replace: true (you must be its " +
             "uploader or run the game). Returns the key: set a card's \"token\" property to it, then place a " +
             "token with create_token.";
@@ -57,7 +42,7 @@ namespace NordvikManager.Services.Agents.Tools
                 ["content"] = new JsonObject
                 {
                     ["type"] = "object",
-                    ["description"] = "The token file: a JSON object with at least \"name\" and \"object\" (see get_token_format).",
+                    ["description"] = "The token file: a JSON object with at least \"name\" and \"object\" (get_guide tokens).",
                 },
                 ["key"] = new JsonObject
                 {
@@ -99,39 +84,9 @@ namespace NordvikManager.Services.Agents.Tools
             if (bytes.Length > MaxBytes)
                 throw new AgentToolException($"The token file is too big: {bytes.Length / 1024} KB, at most {MaxBytes / 1024} KB.");
 
-            var (response, id) = await context.Mediator.Send(new CreateResourceCommand
-            {
-                GameId = context.GameId,
-                Player = context.Call.Actor,
-                Key = key,
-                Name = name,
-                Data = bytes,
-                MimeType = JsonMime,
-            });
-
-            if (response == CommandResponse.AlreadyExists)
-            {
-                if (!AgentArgs.Bool(args, "replace"))
-                    throw new AgentToolException(
-                        $"There's already a material with the key \"{key}\". Pass replace: true to overwrite it, or choose another key. " +
-                        "(A token file an addon installed comes back when the addon updates: better make your own.)");
-                try
-                {
-                    (_, id) = await context.Mediator.Send(new UpdateResourceDataCommand
-                    {
-                        GameId = context.GameId,
-                        Player = context.Call.Actor,
-                        Key = key,
-                        Content = Convert.ToBase64String(bytes),
-                        MimeType = JsonMime,
-                    });
-                }
-                catch (NordvikManager.Application.Exceptions.WrongArgumentsException)
-                {
-                    // The content is valid base64: only a material linked to a file on the server's disk refuses it.
-                    throw new AgentToolException(
-                        $"\"{key}\" is linked to a file on the server's disk and can't be overwritten here: choose another key.");
-                }
+            var (replaced, id) = await AgentMaterialFiles.SaveAsync(context, key, name, bytes, JsonMime, AgentArgs.Bool(args, "replace"),
+                " (A token file an addon installed comes back when the addon updates: better make your own.)");
+            if (replaced)
                 return AgentToolResult.Json(new
                 {
                     replaced = true,
@@ -139,25 +94,6 @@ namespace NordvikManager.Services.Agents.Tools
                     id,
                     next = "Tokens placed from now on use the new file; tokens already on a map keep the old one.",
                 });
-            }
-            if (response != CommandResponse.Ok)
-                throw new AgentToolException($"The game didn't save it: {response}.");
-
-            // As a new material made by key is announced: to who made it and the GMs (their Materials lists).
-            await context.Lobby.HandlePostCommand(context.Call.Actor, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ResourceAdd,
-                Result = WebSocketCommandNames.ResultOk,
-                Data = JToken.FromObject(new
-                {
-                    id,
-                    name,
-                    path = (string?)null,
-                    mimeType = JsonMime,
-                    playerId = context.Call.Actor.Id,
-                    playerName = context.Call.Actor.Name,
-                }),
-            });
 
             return AgentToolResult.Json(new
             {

@@ -65,7 +65,8 @@ namespace NordvikManager.Agents
                         "You are connected to one tabletop RPG game on a Nordvik Manager GM server, acting as one player " +
                         "(the user's own, or an AI player the GM added). You can do exactly what that player may: start with " +
                         "get_game_overview. Everyone in the game sees what you post in chat, marked as AI. Changes need the game " +
-                        "to be running (the GM started it). Never claim to have done something a tool refused.";
+                        "to be running (the GM started it). Never claim to have done something a tool refused. To change " +
+                        "the game's colours or look, read get_guide styling.";
                 })
                 .WithHttpTransport(options => options.Stateless = true)
                 .WithListToolsHandler(ListToolsAsync)
@@ -88,10 +89,16 @@ namespace NordvikManager.Agents
                 .RequireRateLimiting(RateLimitPolicy);
         }
 
-        private static ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> context, CancellationToken cancellationToken)
+        // Only the tools this token's player may use now (each costs the model context); calls are checked again.
+        private static async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> context, CancellationToken cancellationToken)
         {
-            var catalog = Services(context).GetRequiredService<IAgentToolCatalog>();
-            return ValueTask.FromResult(new ListToolsResult { Tools = catalog.Tools.Select(ToMcpTool).ToList() });
+            var services = Services(context);
+            var identity = AgentTokenAuthenticationHandler.IdentityOf(services.GetRequiredService<IHttpContextAccessor>().HttpContext);
+            if (identity == null)
+                return new ListToolsResult { Tools = new List<Tool>() };
+            var tools = await services.GetRequiredService<IAgentToolCatalog>().ToolsForAsync(
+                new AgentCall { GameId = identity.GameId, Actor = identity.Player, Origin = AgentOrigin.Mcp }, cancellationToken);
+            return new ListToolsResult { Tools = tools.Select(ToMcpTool).ToList() };
         }
 
         private static async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
