@@ -190,6 +190,27 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal(WebSocketCommandNames.TemplateAdd, Assert.Single(player.Sent).Command);
         }
 
+        // An addon making templates at runtime gives each a key, so cards made from them
+        // find it again in another game; importing the same thing twice mustn't fail on it.
+        [Theory]
+        [InlineData("roll20compat_dnd5e", "roll20compat_dnd5e")]
+        [InlineData("", null)]
+        [InlineData(null, null)]
+        public async Task Execute_PassesTheKey_AndLetsATakenOneTakeANumber(string key, string expected)
+        {
+            AddCardCommand captured = null;
+            _mediator.Setup(m => m.Send(It.IsAny<AddCardCommand>(), It.IsAny<CancellationToken>()))
+                     .Callback<IRequest<(CommandResponse, Guid)>, CancellationToken>((cmd, _) => captured = (AddCardCommand)cmd)
+                     .ReturnsAsync((CommandResponse.Ok, Guid.NewGuid()));
+            var step = MakeStep("Imported", Guid.NewGuid().ToString());
+            step.Data["Key"] = key;
+
+            await _step.Execute(_mediator.Object, new Dictionary<string, object>(), MakeLobby(), step);
+
+            Assert.Equal(expected, captured.Dto.Key);
+            Assert.True(captured.FreeKey);
+        }
+
         // ── Folder ───────────────────────────────────────────────────────────────
         // CreateCard's Folder puts the card's entry into that folder of the Cards (or
         // Templates) tree, made if missing, so an addon can keep what it creates together.

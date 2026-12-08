@@ -68,7 +68,7 @@ namespace NordvikManager.Services.Agents
                 return Refuse(off);
             if (tool.ChangesGame && !switches.GameChanges)
                 return Refuse(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
-            var context = new AgentToolContext(call, mediator, lobby);
+            var context = new AgentToolContext(call, mediator, lobby, switches.GameChanges);
 
             AgentToolResult result;
             try

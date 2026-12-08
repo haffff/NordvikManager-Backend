@@ -2,6 +2,7 @@
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Commands.Properties.AddProperties;
 using NordvikManager.Application.DataTransferObjects.Game;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Application.Extension;
 using NordvikManager.Application.Generic.Handlers;
 using NordvikManager.Application.Guards;
@@ -69,7 +70,7 @@ namespace NordvikManager.Application.Commands.Card.AddCard
             model.FirstOpen = true;
             // Keys are unique per game and ShowView finds views by key: only who may edit the
             // game names one, so a player's card can't take a key an addon will need.
-            model.Key = game.HasPermission(request.Player.Id ?? Guid.Empty, Permission.Edit) ? request.Dto.Key : null;
+            model.Key = game.HasPermission(request.Player.Id ?? Guid.Empty, Permission.Edit) ? KeyFor(game, request) : null;
 
             if (request.Dto.TemplateId != null)
             {
@@ -95,10 +96,14 @@ namespace NordvikManager.Application.Commands.Card.AddCard
                     }
 
                     // The link to the template: its id, and its key to find it again by
-                    // when the id changes (an addon update, another game).
-                    model.Properties.Add(new PropertyModel { Name = TemplateLinks.IdProperty, Value = template.Id.ToString(), EntityName = "CardModel", Card = model });
-                    if (!string.IsNullOrWhiteSpace(template.Key))
-                        model.Properties.Add(new PropertyModel { Name = TemplateLinks.KeyProperty, Value = template.Key, EntityName = "CardModel", Card = model });
+                    // when the id changes (an addon update, another game). A template made
+                    // from a template is a template of its own: Handle links it to itself.
+                    if (!request.IsTemplate)
+                    {
+                        model.Properties.Add(new PropertyModel { Name = TemplateLinks.IdProperty, Value = template.Id.ToString(), EntityName = "CardModel", Card = model });
+                        if (!string.IsNullOrWhiteSpace(template.Key))
+                            model.Properties.Add(new PropertyModel { Name = TemplateLinks.KeyProperty, Value = template.Key, EntityName = "CardModel", Card = model });
+                    }
                 }
             }
 
@@ -106,6 +111,22 @@ namespace NordvikManager.Application.Commands.Card.AddCard
             this.TreeEntryType = TreeEntryTypes.ForCard(request.IsTemplate, request.IsCustomUi);
 
             return model;
+        }
+
+        // Keys are unique in a game: a taken one is refused with a reason (rather than
+        // failing on save), or with FreeKey the first free "<key>_2", "<key>_3", ... is used.
+        private string? KeyFor(GameModel game, AddCardCommand request)
+        {
+            var key = string.IsNullOrWhiteSpace(request.Dto.Key) ? null : request.Dto.Key.Trim();
+            if (key == null || !KeyTaken(key))
+                return key;
+            if (!request.FreeKey)
+                throw WrongArgumentsException.Because($"The key \"{key}\" is already used by another card, template or view in this game.");
+            for (var n = 2; ; n++)
+                if (!KeyTaken($"{key}_{n}"))
+                    return $"{key}_{n}";
+
+            bool KeyTaken(string k) => dbContext.Cards.Any(c => c.GameId == game.Id && c.Key == k);
         }
 
         public override void SetPermissions(GameModel game, CardModel model, AddCardCommand request)
