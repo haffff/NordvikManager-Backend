@@ -34,6 +34,9 @@ namespace NordvikManager.Services.Agents.Tools
             ["saveLayoutOnExit"] = (Kind.Bool, "Remember each player's layout when they leave."),
         };
 
+        /// <summary>A property of the game that is one of its settings (not a free value such as "weather").</summary>
+        public static bool IsSetting(string name) => Settings.ContainsKey(name);
+
         public string Name => "update_game_settings";
         public bool ChangesGame => true;
         public string Description =>
