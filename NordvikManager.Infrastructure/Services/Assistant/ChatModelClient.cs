@@ -82,7 +82,7 @@ namespace NordvikManager.Infrastructure.Services.Assistant
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(endpoint.Timeout);
 
-            HttpResponseMessage response;
+            HttpResponseMessage? response = null;
             string text;
             try
             {
@@ -91,11 +91,19 @@ namespace NordvikManager.Infrastructure.Services.Assistant
             }
             catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
             {
+                // The body may be what timed out: the response (and its pooled connection) goes back too.
+                response?.Dispose();
                 throw new ChatModelException($"The AI provider didn't answer within {endpoint.Timeout.TotalSeconds:0} seconds.", e);
             }
             catch (HttpRequestException e)
             {
+                response?.Dispose();
                 throw new ChatModelException($"The AI provider can't be reached ({e.Message}).", e);
+            }
+            catch
+            {
+                response?.Dispose();
+                throw;
             }
 
             using (response)

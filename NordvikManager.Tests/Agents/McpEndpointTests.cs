@@ -79,7 +79,7 @@ namespace NordvikManager.Tests.Agents
             return await McpClient.CreateAsync(transport);
         }
 
-        private Task<HttpResponseMessage> RawPost(string? token, string? origin = null)
+        private Task<HttpResponseMessage> RawPost(string? token, string? origin = null, string? host = null)
         {
             var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
             {
@@ -90,6 +90,8 @@ namespace NordvikManager.Tests.Agents
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (origin != null)
                 request.Headers.Add("Origin", origin);
+            if (host != null)
+                request.Headers.Host = host;
             return http.SendAsync(request);
         }
 
@@ -158,6 +160,26 @@ namespace NordvikManager.Tests.Agents
 
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, withoutToken.StatusCode);
+        }
+
+        [Fact]
+        public async Task Mcp_FromARebindingPage_Is403_ThoughOriginAndHostMatch()
+        {
+            // evil.example now resolves to this server: the browser sends its own name in both.
+            var response = await RawPost(GoodToken, origin: "http://evil.example:8213", host: "evil.example:8213");
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        [Theory]
+        [InlineData("http://localhost:8213", "localhost:8213")]
+        [InlineData("http://127.0.0.1:8213", "127.0.0.1:8213")]
+        [InlineData("http://192.168.1.20:8213", "192.168.1.20:8213")]
+        public async Task Mcp_FromAPageOnTheServersOwnAddress_IsAllowed(string origin, string host)
+        {
+            var response = await RawPost(GoodToken, origin: origin, host: host);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
         [Fact]

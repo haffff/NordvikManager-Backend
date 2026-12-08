@@ -115,11 +115,9 @@ namespace NordvikManager.Services.Implementations
         /// <summary>To the connected players who may edit the game (the owner and co-GMs).</summary>
         public async Task SendToGmsAsync(object message)
         {
-            using var scope = serviceScopeFactory.CreateScope();
-            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-            foreach (var connected in ConnectedPlayers.ToList())
-                if (await CanEditGameAsync(connected.Key, mediator))
-                    await connected.Value.SendMessageToPlayer(message);
+            foreach (var (connections, runsGame) in await WhoRunsTheGameAsync())
+                if (runsGame)
+                    _ = connections.SendMessageToPlayer(message);
         }
 
         /// <summary>
@@ -128,12 +126,11 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         public async Task SendToEachAsync(string command, Func<bool, object> dataFor)
         {
-            using var scope = serviceScopeFactory.CreateScope();
-            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-            foreach (var connected in ConnectedPlayers.ToList())
+            foreach (var (connections, runsGame) in await WhoRunsTheGameAsync())
             {
-                var runsGame = await CanEditGameAsync(connected.Key, mediator);
-                await connected.Value.SendMessageToPlayer(new WebSocketCommand
+                // Not awaited, as the other broadcasts: a player whose channel is busy with a big
+                // download must not hold up the message for the players after them.
+                _ = connections.SendMessageToPlayer(new WebSocketCommand
                 {
                     Command = command,
                     GameId = GameId,
@@ -141,6 +138,18 @@ namespace NordvikManager.Services.Implementations
                     Data = JToken.FromObject(dataFor(runsGame)),
                 });
             }
+        }
+
+        /// <summary>Each connected player's connections, and whether they run the game: all worked out
+        /// before anything is sent.</summary>
+        private async Task<List<(IEnumerable<IPlayerConnection> Connections, bool RunsGame)>> WhoRunsTheGameAsync()
+        {
+            using var scope = serviceScopeFactory.CreateScope();
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            var result = new List<(IEnumerable<IPlayerConnection>, bool)>();
+            foreach (var connected in ConnectedPlayers.ToList())
+                result.Add((connected.Value, await CanEditGameAsync(connected.Key, mediator)));
+            return result;
         }
 
         /// <summary>Whether the player runs the game: the owner, or a co-GM (Edit on the game).</summary>

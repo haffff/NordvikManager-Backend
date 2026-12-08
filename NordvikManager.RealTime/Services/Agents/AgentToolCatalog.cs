@@ -46,20 +46,28 @@ namespace NordvikManager.Services.Agents
 
         public async Task<AgentToolResult> RunAsync(string toolName, AgentCall call, JsonElement args, CancellationToken cancellationToken = default)
         {
-            if (!_byName.TryGetValue(toolName ?? string.Empty, out var tool))
-                return AgentToolResult.Error($"There is no tool named \"{toolName}\".");
-            if (call.Actor?.Id == null || call.Actor.System == true)
-                return AgentToolResult.Error("No player to act as.");
-
             _lobbies.Games.TryGetValue(call.GameId, out var lobby);
+            // Every refusal goes to the game's event log, these early ones too.
+            AgentToolResult Refuse(string text)
+            {
+                var result = AgentToolResult.Error(text);
+                Log(lobby, call, toolName ?? string.Empty, args, result);
+                return result;
+            }
+
+            if (!_byName.TryGetValue(toolName ?? string.Empty, out var tool))
+                return Refuse($"There is no tool named \"{AgentJson.Clip(toolName, 100)}\".");
+            if (call.Actor?.Id == null || call.Actor.System == true)
+                return Refuse("No player to act as.");
+
             using var scope = _scopeFactory.CreateScope();
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
             // The game's AI switches, on every call: switched off, nothing runs (MCP and /ai alike).
             var switches = await mediator.Send(new NordvikManager.Application.Commands.Agent.GetAiSwitchesCommand { GameId = call.GameId }, cancellationToken);
             if (switches.RefusalFor(call.Actor.IsAgent) is { } off)
-                return AgentToolResult.Error(off);
+                return Refuse(off);
             if (tool.ChangesGame && !switches.GameChanges)
-                return AgentToolResult.Error(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
+                return Refuse(NordvikManager.Application.Commands.Agent.AiSwitches.GameChangesOff);
             var context = new AgentToolContext(call, mediator, lobby, switches.GameChanges);
 
             AgentToolResult result;
@@ -91,13 +99,17 @@ namespace NordvikManager.Services.Agents
             }
 
             if (!tool.ReadOnly || result.IsError)
-            {
-                lobby?.EventLog.Log(result.IsError ? "Warning" : "Info", "AI",
-                    $"{call.Actor.Name}'s AI ({call.Origin}): {toolName}" + (result.IsError ? $": {result.Text}" : ""),
-                    call.Actor.Name,
-                    new { origin = call.Origin.ToString(), initiatedBy = call.InitiatedBy, tool = toolName, args = AgentJson.Clip(args.ValueKind == JsonValueKind.Undefined ? null : args.GetRawText(), 2000) });
-            }
+                Log(lobby, call, toolName!, args, result);
             return result;
+        }
+
+        private static void Log(GameLobby? lobby, AgentCall call, string toolName, JsonElement args, AgentToolResult result)
+        {
+            var who = call.Actor?.Name ?? "Someone";
+            lobby?.EventLog.Log(result.IsError ? "Warning" : "Info", "AI",
+                $"{who}'s AI ({call.Origin}): {AgentJson.Clip(toolName, 100)}" + (result.IsError ? $": {result.Text}" : ""),
+                who,
+                new { origin = call.Origin.ToString(), initiatedBy = call.InitiatedBy, tool = AgentJson.Clip(toolName, 100), args = AgentJson.Clip(args.ValueKind == JsonValueKind.Undefined ? null : args.GetRawText(), 2000) });
         }
     }
 }

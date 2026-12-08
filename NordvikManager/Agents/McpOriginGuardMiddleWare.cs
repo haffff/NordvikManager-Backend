@@ -7,8 +7,10 @@ namespace NordvikManager.Agents
 {
     /// <summary>
     /// /mcp refuses requests a web page made, unless the page is one of this server's own clients
-    /// (FrontUrls:Client) or on its own host: MCP's guard against DNS rebinding. AI clients (Claude,
-    /// VS Code, Cursor) send no Origin at all.
+    /// (FrontUrls:Client) or on its own host reached by address (localhost, an IP): MCP's guard against
+    /// DNS rebinding. A rebinding page sends its own name as both Origin and Host, so a matching host
+    /// name proves nothing; an address or localhost can't be rebound. AI clients (Claude, VS Code,
+    /// Cursor) send no Origin at all.
     /// </summary>
     public sealed class McpOriginGuardMiddleWare : IMiddleware
     {
@@ -33,8 +35,13 @@ namespace NordvikManager.Agents
         }
 
         private static bool IsSameHost(string origin, HostString host) =>
-            Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+            IsAddress(host.Host)
+            && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
             && string.Equals(uri.Host, host.Host, StringComparison.OrdinalIgnoreCase)
             && (host.Port ?? (uri.Scheme == "https" ? 443 : 80)) == uri.Port;
+
+        private static bool IsAddress(string host) =>
+            string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
     }
 }
