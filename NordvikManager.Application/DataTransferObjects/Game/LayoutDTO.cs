@@ -18,5 +18,7 @@ namespace NordvikManager.Application.DataTransferObjects.Game
         public string? Path { get; set; }
         public bool? Default { get; set; }
         public Permission? Permission { get; set; }
+        /// <summary>The players who get this layout on joining in place of the game's default (GetLayouts only).</summary>
+        public List<Guid>? PlayerIds { get; set; }
     }
 }

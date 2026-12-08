@@ -1,4 +1,5 @@
 using NordvikManager.Data.Contexts;
+using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Entities;
 using NordvikManager.Infrastructure.Interfaces;
 using NordvikManager.WebSockets.Core;
@@ -100,6 +101,32 @@ namespace NordvikManager.Tests.ActionScenarios
             await Refused(player, "delete_layout", new { layoutId = second });
             await RunOk(gm, "delete_layout", new { layoutId = first });
             Assert.Equal("B", Assert.Single(StoredLayouts()).Name);
+        }
+
+        private Guid? LayoutOf(PlayerDTO who)
+        {
+            using var scope = services.CreateScope();
+            var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+            return db.Set<NordvikManager.Domain.Entities.BattleMap.PlayerModel>().Single(p => p.Id == who.Id).LayoutId;
+        }
+
+        [Fact]
+        public async Task SetDefaultLayout_ForOnePlayer_GivesThemTheirOwn_ByTheGmOnly()
+        {
+            await RunOk(gm, "create_layout", new { name = "Players", spec = new { panels = new[] { "chat" } }, makeDefault = true });
+            var mine = (await RunOk(gm, "create_layout", new { name = "GM", spec = new { panels = new[] { "dice" } } }))["id"]!.ToString();
+
+            await Refused(player, "set_default_layout", new { layoutId = mine, playerId = player.Id });
+            await RunOk(gm, "set_default_layout", new { layoutId = mine, playerId = gm.Id });
+
+            Assert.Equal(Guid.Parse(mine), LayoutOf(gm));
+            Assert.Null(LayoutOf(player));
+            Assert.Equal("Players", Assert.Single(StoredLayouts(), l => l.Default).Name);
+            var listed = JArray.Parse((await Run(gm, "list_layouts")).Text).Single(l => l["id"]!.ToString() == mine);
+            Assert.Equal(gm.Id.ToString(), Assert.Single((JArray)listed["players"]!).ToString());
+
+            await RunOk(gm, "set_default_layout", new { layoutId = "default", playerId = gm.Id });
+            Assert.Null(LayoutOf(gm));
         }
     }
 }
