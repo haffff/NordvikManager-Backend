@@ -1,5 +1,6 @@
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.WebSockets;
+using NordvikManager.WebSockets.Core;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -10,39 +11,63 @@ using System.Threading.Tasks;
 namespace NordvikManager.Services.Implementations.ActionSteps
 {
     /// <summary>
-    /// Asks one player something on their screen and waits for the answer (RequestTargets,
-    /// RequestPoint): sends the command with an input token, which the client answers with
-    /// input_value.
+    /// Asks one player something on their screen and waits for the answer (RequestUserInput,
+    /// RequestTargets, RequestPoint): sends the command with an input token, which the client
+    /// answers with input_value. When the wait ends without an answer (time is up, or the
+    /// action was stopped) the player gets request_closed, so the question leaves their screen.
     /// </summary>
     public static class PlayerRequest
     {
-        /// <summary>The answer; null when the player didn't answer in time or isn't connected.</summary>
-        public static async Task<JToken?> AskAsync(GameLobby gameLobby, Dictionary<string, object> variables, string? player,
+        /// <summary>Why a question was taken back (request_closed's reason).</summary>
+        public const string ReasonTimeout = "timeout";
+        public const string ReasonStopped = "stopped";
+
+        /// <summary>
+        /// The answer; null when the player didn't answer in time or isn't connected. When the
+        /// action running this step is stopped, throws <see cref="OperationCanceledException"/>
+        /// so the action ends as stopped.
+        /// </summary>
+        public static Task<JToken?> AskAsync(GameLobby gameLobby, Dictionary<string, object> variables, string? player,
             string command, JObject data, TimeSpan? timeout)
         {
             var who = WhoAnswers(gameLobby, variables, player);
-            if (who == null)
-                return null;
+            return who == null ? Task.FromResult<JToken?>(null) : AskAsync(gameLobby, who, command, data, timeout ?? TimeSpan.FromMinutes(2));
+        }
 
+        /// <inheritdoc cref="AskAsync(GameLobby, Dictionary{string, object}, string?, string, JObject, TimeSpan?)"/>
+        public static async Task<JToken?> AskAsync(GameLobby gameLobby, PlayerDTO who, string command, JToken data, TimeSpan timeout)
+        {
             var token = Guid.NewGuid();
             var answer = new TaskCompletionSource<WebSocketCommand>(TaskCreationOptions.RunContinuationsAsynchronously);
-            gameLobby.ActionProcessingService.InputHandler[token] = answer;
+            var waiting = gameLobby.ActionProcessingService.InputHandler;
+            waiting[token] = answer;
 
             gameLobby.SendToPlayer(new WebSocketCommand { Command = command, InputToken = token, Data = data }, who);
 
-            using var expiry = new CancellationTokenSource(timeout ?? TimeSpan.FromMinutes(2));
-            using var _ = expiry.Token.Register(() =>
+            // The run's stop signal (the GM stopping the action), when this runs inside one.
+            var stop = ActionProcessingService.CurrentRunStop;
+            using var expiry = new CancellationTokenSource(timeout);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(expiry.Token, stop);
+            using var _ = either.Token.Register(() =>
             {
-                if (gameLobby.ActionProcessingService.InputHandler.TryRemove(token, out var pending))
+                if (waiting.TryRemove(token, out var pending))
                     pending.TrySetCanceled();
             });
 
             try
             {
-                return (await answer.Task).Data as JToken;
+                return (await answer.Task).Data;
             }
             catch (TaskCanceledException)
             {
+                var reason = stop.IsCancellationRequested ? ReasonStopped : ReasonTimeout;
+                gameLobby.SendToPlayer(new WebSocketCommand
+                {
+                    Command = WebSocketCommandNames.CmdRequestClosed,
+                    InputToken = token,
+                    Data = JObject.FromObject(new { reason }),
+                }, who);
+                stop.ThrowIfCancellationRequested();
                 return null;
             }
         }

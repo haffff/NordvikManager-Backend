@@ -46,6 +46,9 @@ namespace NordvikManager.Services.Implementations
         // by that step (If/ForEach/ExecuteAction) sees it as its parent.
         private static readonly AsyncLocal<ActionRunEntry> CurrentRun = new();
 
+        /// <summary>The stop signal of the run whose step is executing on this flow; none outside a run.</summary>
+        public static CancellationToken CurrentRunStop => CurrentRun.Value?.CancellationToken ?? CancellationToken.None;
+
         // The chain this run belongs to. Unlike CurrentRun it is not cleared for a hook: a
         // hook fired from a step (through Task.Run, which carries this along) is what makes
         // a loop out of two actions that never call each other.
@@ -249,7 +252,12 @@ namespace NordvikManager.Services.Implementations
 
             return result;
         }
-        public async Task ExecActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables = null, IMediator mediator = null, ActionTrace trace = null)
+        public Task ExecActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables = null, IMediator mediator = null, ActionTrace trace = null)
+            => RunActionAsync(action, hookArg, sharedVariables, mediator, trace, startedBy: null);
+
+        // startedBy: the player who started this action themselves (execute_action), told if it
+        // doesn't finish; null for hooks, sub-actions and the server's own runs.
+        private async Task RunActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables, IMediator mediator, ActionTrace trace, PlayerDTO startedBy)
         {
             var outerCascade = CurrentCascade.Value ?? ActionCascade.Start();
             var cascade = outerCascade.TryEnter();
@@ -260,6 +268,7 @@ namespace NordvikManager.Services.Implementations
                     GameLobby?.EventLog?.Log("Error", "Action", stopped, details: new { actionName = action.Name, actionId = action.Id });
                 CurrentRun.Value?.AddChildFault(stopped);
                 trace?.Finished(GameLobby, "Faulted", stopped);
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeFailed);
                 return;
             }
             CurrentCascade.Value = cascade;
@@ -345,11 +354,14 @@ namespace NordvikManager.Services.Implementations
             {
                 entry.SetCompleted();
                 trace?.Finished(GameLobby, "Exited", "Stopped from the debug console.");
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeStopped);
             }
             catch (OperationCanceledException)
             {
                 // entry.Kill() already set State = Killed; nothing more to do
                 trace?.Finished(GameLobby, "Killed");
+                // Cancelled by something else (a step's own timeout) is a failure, not the GM stopping it.
+                TellStarter(startedBy, trace, action.Name, entry.State == ActionRunState.Killed ? ActionOutcomeStopped : ActionOutcomeFailed);
             }
             catch (ActionExitException exit)
             {
@@ -367,6 +379,7 @@ namespace NordvikManager.Services.Implementations
                 await DebugLog(mediator, DebugLogData.Fault(e.Message), false, entry: entry);
                 parentRun?.AddChildFault($"{fullName} failed: {e.Message}");
                 trace?.Finished(GameLobby, "Faulted", e.Message);
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeFailed);
             }
             finally
             {
@@ -387,6 +400,9 @@ namespace NordvikManager.Services.Implementations
             if (trace != null && !await CanTraceAsync(mediator, dbContext, trace.Player))
                 trace = null;
 
+            // Only GameLobby's execute_action gets here with CommandHookArgs and a player: one who started it.
+            var startedBy = (hookArg as HookArgs.CommandHookArgs)?.Player;
+
             List<ActionDto> allActions;
             try
             {
@@ -396,6 +412,7 @@ namespace NordvikManager.Services.Implementations
             {
                 GameLobby?.EventLog?.Log("Error", "Action", $"Failed to resolve action '{action}': {e.Message}",
                     details: new { action, exceptionType = e.GetType().Name });
+                TellStarter(startedBy, trace, action, ActionOutcomeFailed);
                 return;
             }
 
@@ -417,6 +434,7 @@ namespace NordvikManager.Services.Implementations
                 // Called from a step (If branch, ExecuteAction…): tell that step its target is missing.
                 CurrentRun.Value?.AddChildFault($"action '{action}' not found");
                 trace?.Finished(GameLobby, "Faulted", $"Action '{action}' not found, or its addon is disabled.");
+                TellStarter(startedBy, trace, action, ActionOutcomeNotFound);
                 return;
             }
 
@@ -446,7 +464,7 @@ namespace NordvikManager.Services.Implementations
                 return;
             }
 
-            await ExecActionAsync(foundActionDto, hookArg, sharedVariables, mediator, trace);
+            await RunActionAsync(foundActionDto, hookArg, sharedVariables, mediator, trace, startedBy);
         }
 
         private static async Task<bool> MayRunAsync(IMediator mediator, ActionDto action, PlayerDTO player) =>
@@ -456,6 +474,33 @@ namespace NordvikManager.Services.Implementations
                 EntityId = action.Id.Value,
                 RequiredPermission = Permission.Execute,
             });
+
+        public const string ActionOutcomeNotFound = "notFound";
+        public const string ActionOutcomeFailed = "failed";
+        public const string ActionOutcomeStopped = "stopped";
+
+        // Tells the player who started an action that it didn't run or didn't finish (action_ended):
+        // plain words only, the reason stays in the GM's event log. A traced run (the action
+        // editor's Run button) already shows how it ended.
+        private void TellStarter(PlayerDTO startedBy, ActionTrace trace, string action, string outcome)
+        {
+            if (startedBy == null || trace != null || GameLobby == null)
+                return;
+            var message = outcome switch
+            {
+                ActionOutcomeNotFound => $"There is no action '{action}', or its addon is switched off.",
+                ActionOutcomeStopped => $"'{action}' was stopped before it finished.",
+                _ => $"'{action}' couldn't finish. The GM can see why in the event log.",
+            };
+            GameLobby.SendToPlayer(new WebSocketCommand
+            {
+                GameId = GameLobby.GameId,
+                PlayerId = startedBy.Id,
+                Command = WebSocketCommandNames.CmdActionEnded,
+                Data = JObject.FromObject(new { action, outcome, message }),
+                OnlyToSender = true,
+            }, startedBy);
+        }
 
         // The action whose steps are running on this async flow, so a step holding a block
         // (If, ForEach) runs that block inside the same action: same variables, trace and run.
