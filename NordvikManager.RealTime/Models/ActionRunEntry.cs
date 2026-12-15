@@ -59,11 +59,13 @@ namespace NordvikManager.Models
 
         public void ClearWaitingForInput()
         {
+            if (State != ActionRunState.WaitingForInput) return; // stopped meanwhile: stays Killed
             State = ActionRunState.Running;
             WaitingOnToken = null;
         }
         public void SetCompleted()
         {
+            if (State == ActionRunState.Killed) return; // stopped during its last step
             State = ActionRunState.Completed;
             FinishedAt = DateTime.UtcNow;
             CurrentStep = null;
@@ -72,6 +74,7 @@ namespace NordvikManager.Models
 
         public void SetFaulted(string message)
         {
+            if (State == ActionRunState.Killed) return;
             State = ActionRunState.Faulted;
             FinishedAt = DateTime.UtcNow;
             FaultMessage = message;
@@ -85,11 +88,29 @@ namespace NordvikManager.Models
         /// </summary>
         public void Kill()
         {
+            if (IsFinished) return; // already over: keep how it ended
             State = ActionRunState.Killed;
             FinishedAt = DateTime.UtcNow;
             CurrentStep = null;
             WaitingOnToken = null;
             _cts.Cancel();
         }
+
+        private bool IsFinished => State is ActionRunState.Completed or ActionRunState.Faulted or ActionRunState.Killed;
+
+        private CancellationTokenRegistration _caller;
+
+        /// <summary>
+        /// Stops this run when the run that started it is stopped (a sub-action of Execute Action):
+        /// stopping an action stops what it is waiting on, a question asked by a sub-action too.
+        /// </summary>
+        public void StopWith(CancellationToken caller)
+        {
+            if (caller.CanBeCanceled)
+                _caller = caller.Register(Kill);
+        }
+
+        /// <summary>Once the run is over: the caller's stop no longer reaches it.</summary>
+        public void Release() => _caller.Dispose();
     }
 }

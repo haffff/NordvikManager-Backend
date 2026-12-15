@@ -268,7 +268,8 @@ namespace NordvikManager.Services.Implementations
                     GameLobby?.EventLog?.Log("Error", "Action", stopped, details: new { actionName = action.Name, actionId = action.Id });
                 CurrentRun.Value?.AddChildFault(stopped);
                 trace?.Finished(GameLobby, "Faulted", stopped);
-                TellStarter(startedBy, trace, action.Name, ActionOutcomeFailed);
+                // Only the first refusal in a chain is logged: no pointer to the log here.
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeFailed, $"'{action.Name}' was stopped: too many actions ran one after another.");
                 return;
             }
             CurrentCascade.Value = cascade;
@@ -285,6 +286,9 @@ namespace NordvikManager.Services.Implementations
             // A sub-action (If/ForEach/ExecuteAction) runs inside its caller's step; remember the
             // caller so a failure here can be reported on that step.
             var parentRun = CurrentRun.Value;
+            // Stopping the caller stops this one too (and the question it may be waiting on).
+            if (parentRun != null)
+                entry.StopWith(parentRun.CancellationToken);
             CurrentRun.Value = entry;
             var fullName = string.IsNullOrEmpty(action.Prefix) ? action.Name : $"{action.Prefix}/{action.Name}";
 
@@ -356,12 +360,22 @@ namespace NordvikManager.Services.Implementations
                 trace?.Finished(GameLobby, "Exited", "Stopped from the debug console.");
                 TellStarter(startedBy, trace, action.Name, ActionOutcomeStopped);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (entry.State == ActionRunState.Killed)
             {
-                // entry.Kill() already set State = Killed; nothing more to do
+                // Stopped (entry.Kill(): the GM, or the action that started this one).
                 trace?.Finished(GameLobby, "Killed");
-                // Cancelled by something else (a step's own timeout) is a failure, not the GM stopping it.
-                TellStarter(startedBy, trace, action.Name, entry.State == ActionRunState.Killed ? ActionOutcomeStopped : ActionOutcomeFailed);
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeStopped);
+            }
+            catch (OperationCanceledException e)
+            {
+                // Cancelled by something else, a step's own time limit (a web request): a failure.
+                var message = $"a step ran out of time ({e.Message})";
+                entry.SetFaulted(message);
+                GameLobby?.EventLog?.Log("Error", "Action", $"Action '{action.Name}' failed: {message}",
+                    details: new { actionName = action.Name, actionId = action.Id, lastStep = entry.CurrentStep, exceptionType = e.GetType().Name });
+                parentRun?.AddChildFault($"{fullName} failed: {message}");
+                trace?.Finished(GameLobby, "Faulted", message);
+                TellStarter(startedBy, trace, action.Name, ActionOutcomeFailed);
             }
             catch (ActionExitException exit)
             {
@@ -383,6 +397,7 @@ namespace NordvikManager.Services.Implementations
             }
             finally
             {
+                entry.Release();
                 // Keep the entry briefly so callers can observe terminal state, then remove it
                 _ = Task.Delay(TimeSpan.FromSeconds(30))
                         .ContinueWith(__ => RunningActions.TryRemove(entry.RunId, out _));
@@ -482,11 +497,11 @@ namespace NordvikManager.Services.Implementations
         // Tells the player who started an action that it didn't run or didn't finish (action_ended):
         // plain words only, the reason stays in the GM's event log. A traced run (the action
         // editor's Run button) already shows how it ended.
-        private void TellStarter(PlayerDTO startedBy, ActionTrace trace, string action, string outcome)
+        private void TellStarter(PlayerDTO startedBy, ActionTrace trace, string action, string outcome, string message = null)
         {
             if (startedBy == null || trace != null || GameLobby == null)
                 return;
-            var message = outcome switch
+            message ??= outcome switch
             {
                 ActionOutcomeNotFound => $"There is no action '{action}', or its addon is switched off.",
                 ActionOutcomeStopped => $"'{action}' was stopped before it finished.",

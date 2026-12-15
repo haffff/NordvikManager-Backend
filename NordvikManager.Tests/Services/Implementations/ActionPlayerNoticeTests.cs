@@ -1,4 +1,14 @@
+using MediatR;
+using Moq;
+using NordvikManager.Application.Commands.Security.CheckPermissions;
+using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Models;
+using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Implementations.ActionBody;
+using NordvikManager.Services.Implementations.ActionSteps;
+using NordvikManager.WebRTC;
+using System.Collections.Generic;
+using System.Threading;
 using NordvikManager.Services.Implementations.HookArgs;
 using NordvikManager.WebSockets;
 using System;
@@ -105,5 +115,94 @@ namespace NordvikManager.Tests.Services.Implementations
             Assert.Equal(ActionRunState.Killed, entry.State);
             Assert.Equal("stopped", Assert.Single(Sent("action_ended")).Data["outcome"]?.ToString());
         }
+        // A sub-action's question: stopping the action that started it (Execute Action) stops it too.
+        [Fact]
+        public async Task Kill_ClosesAQuestionAskedByASubAction()
+        {
+            AddAction("inner", Step("q1", "RequestUserInput", new { UserName = "GM", Message = "Sure?", Output = "a", Timeout = "00:05:00" }));
+            AddAction("outer", Step("x1", "ExecuteAction", new { Value = "t/inner" }), Step("s2", "Log", new { Message = "after" }));
+
+            var run = Start("outer");
+            await WaitFor("request_input");
+            var outer = _service.RunningActions.Values.Single(e => e.ActionName == "outer");
+            var inner = _service.RunningActions.Values.Single(e => e.ActionName == "inner");
+            outer.Kill();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal("stopped", Assert.Single(Sent("request_closed")).Data["reason"]?.ToString());
+            Assert.Equal(ActionRunState.Killed, inner.State);
+            Assert.Equal(ActionRunState.Killed, outer.State);
+            Assert.Empty(_service.InputHandler);
+        }
+
+        // A step's own time limit (a web request) isn't the GM stopping the action: it's a failure,
+        // in the event log, and the player is pointed there.
+        [Fact]
+        public async Task StepCancellingItself_IsAFailure_InTheEventLog()
+        {
+            AddAction("slow", Step("c1", TestCancelledStep.Type, new { }));
+
+            await Start("slow");
+
+            var entry = _service.RunningActions.Values.Single(e => e.ActionName == "slow");
+            Assert.Equal(ActionRunState.Faulted, entry.State);
+            Assert.Contains(_lobby.EventLog.GetEntries(), e => e.Category == "Action" && e.Message.Contains("ran out of time"));
+            Assert.Equal("failed", Assert.Single(Sent("action_ended")).Data["outcome"]?.ToString());
+        }
+
+        // Only the player asked (or whoever edits the game) answers a question.
+        [Fact]
+        public async Task InputValue_FromAnotherPlayer_IsIgnored()
+        {
+            var other = new PlayerDTO { Id = Guid.NewGuid(), Name = "Other" };
+            _lobby.ConnectedPlayers[other] = new List<IPlayerConnection> { new Mock<IPlayerConnection>().Object };
+            _mediator.Setup(m => m.Send(It.Is<CheckPermissionsCommand>(c => c.Player.Id == other.Id), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(false);
+            AddAction("ask", Step("q1", "RequestUserInput", new { UserName = "GM", Message = "Sure?", Output = "a", Timeout = "00:05:00" }));
+
+            var run = Start("ask");
+            var question = await WaitFor("request_input");
+            await _lobby.HandleCommand(other, new WebSocketCommand { Command = "input_value", InputToken = question.InputToken, Data = "theirs" });
+
+            Assert.True(_service.InputHandler.ContainsKey(question.InputToken!.Value));
+
+            await _lobby.HandleCommand(_player, new WebSocketCommand { Command = "input_value", InputToken = question.InputToken, Data = "mine" });
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Empty(Sent("request_closed"));
+            Assert.Equal(ActionRunState.Completed, _service.RunningActions.Values.Single(e => e.ActionName == "ask").State);
+        }
+
+        // Answered for the player (the GM's debug console's Supply Input): their copy goes.
+        [Fact]
+        public async Task AnsweredForThePlayer_ClosesTheirQuestion()
+        {
+            AddAction("ask", Step("q1", "RequestUserInput", new { UserName = "GM", Message = "Sure?", Output = "a", Timeout = "00:05:00" }));
+
+            var run = Start("ask");
+            var question = await WaitFor("request_input");
+            Assert.True(_service.InputHandler.TryRemove(question.InputToken!.Value, out var pending));
+            pending.TrySetResult(new WebSocketCommand { InputToken = question.InputToken, Data = "yes" }); // as SupplyInput does
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var closed = Assert.Single(Sent("request_closed"));
+            Assert.Equal("answered", closed.Data["reason"]?.ToString());
+            Assert.Equal(question.InputToken, closed.InputToken);
+        }
+    }
+
+    // Cancels itself the way a step's own time limit does (an HTTP client's timeout).
+    public class TestCancelledStep : IActionStepDefinition
+    {
+        public const string Type = "TestCancelled";
+        public string Name => Type;
+        public string Value => Type;
+        public IReadOnlyList<string> Keywords => Array.Empty<string>();
+        public string Category => "Test";
+        public string Description => "Test only.";
+        public string? Summary => null;
+        public Type DataType => typeof(object);
+
+        public Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step) =>
+            throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
     }
 }
