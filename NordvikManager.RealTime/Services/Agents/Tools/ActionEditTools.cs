@@ -82,7 +82,7 @@ namespace NordvikManager.Services.Agents.Tools
             if (args.TryGetProperty("content", out var given) && given.ValueKind != JsonValueKind.Null)
             {
                 CreateActionTool.ValidateContent(given, _stepTypes);
-                content = given.GetRawText();
+                content = CreateActionTool.Stored(given);
             }
             var name = AgentArgs.String(args, "name")?.Trim();
             if (name != null && (name.Length is 0 or > 100 || name.Contains('/')))

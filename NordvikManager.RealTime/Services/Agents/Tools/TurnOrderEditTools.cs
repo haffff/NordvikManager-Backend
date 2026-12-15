@@ -5,8 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Newtonsoft.Json.Linq;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Application.Commands.TurnOrder;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -21,16 +21,16 @@ namespace NordvikManager.Services.Agents.Tools
         }
 
         /// <summary>An optional list of ids.</summary>
-        public static JArray? Ids(JsonElement args, string name)
+        public static List<Guid>? Ids(JsonElement args, string name)
         {
             if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var given) || given.ValueKind == JsonValueKind.Null)
                 return null;
             if (given.ValueKind != JsonValueKind.Array)
                 throw new AgentToolException($"\"{name}\" must be a list of ids.");
-            var ids = new JArray();
+            var ids = new List<Guid>();
             foreach (var item in given.EnumerateArray())
                 ids.Add(item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id)
-                    ? id.ToString()
+                    ? id
                     : throw new AgentToolException($"\"{name}\" must hold ids (GUIDs)."));
             if (ids.Count > MaxEntries)
                 throw new AgentToolException($"At most {MaxEntries} ids in \"{name}\".");
@@ -47,6 +47,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class AddToTurnOrderTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public AddToTurnOrderTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "add_to_turn_order";
         public bool ChangesGame => true;
         public string Description =>
@@ -84,7 +88,7 @@ namespace NordvikManager.Services.Agents.Tools
         {
             if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("entries", out var given) || given.ValueKind != JsonValueKind.Array)
                 throw new AgentToolException("\"entries\" must be a list.");
-            var entries = new JArray();
+            var entries = new List<TurnOrderEntryInput>();
             foreach (var item in given.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Object)
@@ -93,24 +97,29 @@ namespace NordvikManager.Services.Agents.Tools
                 var name = AgentArgs.String(item, "name")?.Trim();
                 if (elementId == null && string.IsNullOrEmpty(name))
                     throw new AgentToolException("Each entry needs an elementId or a name.");
-                var entry = new JObject();
-                if (elementId != null) entry["elementId"] = elementId;
-                if (!string.IsNullOrEmpty(name)) entry["name"] = name;
-                if (AgentArgs.Number(item, "initiative") is { } initiative) entry["initiative"] = initiative;
-                if (UpdateElementTool.Has(item, "hidden")) entry["hidden"] = AgentArgs.Bool(item, "hidden");
-                entries.Add(entry);
+                entries.Add(new TurnOrderEntryInput
+                {
+                    ElementId = elementId,
+                    Name = string.IsNullOrEmpty(name) ? null : name,
+                    Initiative = AgentArgs.Number(item, "initiative"),
+                    Hidden = UpdateElementTool.Has(item, "hidden") ? AgentArgs.Bool(item, "hidden") : null,
+                });
             }
             if (entries.Count is 0 or > AgentTurnOrder.MaxEntries)
                 throw new AgentToolException($"Give 1 to {AgentTurnOrder.MaxEntries} entries.");
 
             var mapId = await AgentMaps.ResolveAsync(context, args);
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.TurnOrderAdd, new JObject { ["mapId"] = mapId, ["entries"] = entries });
-            return AgentToolResult.Json(new { mapId, added = processed.Data?["addedEntryIds"] });
+            var notice = await turnOrder.ChangeAsync(context.Game, mapId, new TurnOrderCommand { Operation = TurnOrderOperation.Add, Entries = entries });
+            return AgentToolResult.Json(new { mapId, added = notice.AddedEntryIds });
         }
     }
 
     public sealed class SetInitiativeTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public SetInitiativeTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "set_initiative";
         public bool ChangesGame => true;
         public string Description =>
@@ -131,22 +140,30 @@ namespace NordvikManager.Services.Agents.Tools
             var elementId = AgentArgs.Guid(args, "elementId");
             if (entryId == null && elementId == null)
                 throw new AgentToolException("Give \"entryId\" or \"elementId\".");
-            var data = new JObject { ["sortAfter"] = AgentArgs.Bool(args, "sort", true) };
-            if (entryId != null) data["entryId"] = entryId; else data["elementId"] = elementId;
-            if (AgentArgs.Number(args, "initiative") is { } initiative) data["initiative"] = initiative;
-            if (AgentArgs.String(args, "name")?.Trim() is { Length: > 0 } name) data["name"] = name;
-            if (UpdateElementTool.Has(args, "hidden")) data["hidden"] = AgentArgs.Bool(args, "hidden");
-            if (data.Count == 2)
+            var change = new TurnOrderCommand
+            {
+                Operation = TurnOrderOperation.Update,
+                SortAfter = AgentArgs.Bool(args, "sort", true),
+                EntryId = entryId,
+                ElementId = entryId == null ? elementId : null,
+                Initiative = AgentArgs.Number(args, "initiative"),
+                Name = AgentArgs.String(args, "name")?.Trim() is { Length: > 0 } name ? name : null,
+                Hidden = UpdateElementTool.Has(args, "hidden") ? AgentArgs.Bool(args, "hidden") : null,
+            };
+            if (change.Initiative == null && change.Name == null && change.Hidden == null)
                 throw new AgentToolException("Nothing to change: give initiative, name or hidden.");
 
-            data["mapId"] = await AgentMaps.ResolveAsync(context, args);
-            await context.RunCommandAsync(WebSocketCommandNames.TurnOrderUpdate, data);
+            await turnOrder.ChangeAsync(context.Game, await AgentMaps.ResolveAsync(context, args), change);
             return AgentToolResult.Ok("Updated.");
         }
     }
 
     public sealed class RemoveFromTurnOrderTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public RemoveFromTurnOrderTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "remove_from_turn_order";
         public bool ChangesGame => true;
         public string Description =>
@@ -171,16 +188,18 @@ namespace NordvikManager.Services.Agents.Tools
             var elementIds = AgentTurnOrder.Ids(args, "elementIds");
             if ((entryIds?.Count ?? 0) + (elementIds?.Count ?? 0) == 0)
                 throw new AgentToolException("Give \"entryIds\" or \"elementIds\".");
-            var data = new JObject { ["mapId"] = await AgentMaps.ResolveAsync(context, args) };
-            if (entryIds != null) data["entryIds"] = entryIds;
-            if (elementIds != null) data["elementIds"] = elementIds;
-            await context.RunCommandAsync(WebSocketCommandNames.TurnOrderRemove, data);
+            await turnOrder.ChangeAsync(context.Game, await AgentMaps.ResolveAsync(context, args),
+                new TurnOrderCommand { Operation = TurnOrderOperation.Remove, EntryIds = entryIds, ElementIds = elementIds });
             return AgentToolResult.Ok("Removed.");
         }
     }
 
     public sealed class SortTurnOrderTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public SortTurnOrderTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "sort_turn_order";
         public bool ChangesGame => true;
         public string Description => "Sorts a map's turn order by initiative, highest first. Needs the right to edit the order.";
@@ -190,13 +209,17 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var mapId = await AgentMaps.ResolveAsync(context, args);
-            await context.RunCommandAsync(WebSocketCommandNames.TurnOrderSort, new JObject { ["mapId"] = mapId });
+            await turnOrder.ChangeAsync(context.Game, mapId, new TurnOrderCommand { Operation = TurnOrderOperation.Sort });
             return AgentToolResult.Ok("Sorted.");
         }
     }
 
     public sealed class ResetTurnOrderTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public ResetTurnOrderTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "reset_turn_order";
         public bool ChangesGame => true;
         public string Description =>
@@ -211,7 +234,7 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var clear = AgentArgs.Bool(args, "clear");
             var mapId = await AgentMaps.ResolveAsync(context, args);
-            await context.RunCommandAsync(WebSocketCommandNames.TurnOrderReset, new JObject { ["mapId"] = mapId, ["clear"] = clear });
+            await turnOrder.ChangeAsync(context.Game, mapId, new TurnOrderCommand { Operation = TurnOrderOperation.Reset, Clear = clear });
             return AgentToolResult.Ok(clear ? "The turn order is cleared." : "The turn order is back at round 1.");
         }
     }

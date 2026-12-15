@@ -644,7 +644,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Assert.Equal(
                 new[] { "basics_note_index.html", "basics_quill.js", "basics_quill.snow.css", "basics_token_generic.json" },
                 addon.Resources!.Select(r => r.Key).Order(StringComparer.Ordinal));
-            Assert.Equal(new[] { "add_token", "create_menus" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "add_token", "create_menus", "map_from_image" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
             var note = Assert.Single(addon.Templates!);
             Assert.Equal("Note", note.Name);
             // the editor's script and stylesheet load with the note, and it opts into the app's styles

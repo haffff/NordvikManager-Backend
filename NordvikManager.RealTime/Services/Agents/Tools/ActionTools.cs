@@ -9,6 +9,7 @@ using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Actions.GetActions;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Enums;
+using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.WebSockets.Core;
 
 namespace NordvikManager.Services.Agents.Tools
@@ -162,7 +163,7 @@ namespace NordvikManager.Services.Agents.Tools
                 ["Description"] = AgentArgs.String(args, "description") ?? string.Empty,
                 ["Hook"] = AgentArgs.Int(args, "hook", 0, 0, 1000),
                 ["HookFilter"] = AgentArgs.String(args, "hookFilter"),
-                ["Content"] = content.GetRawText(),
+                ["Content"] = Stored(content),
                 ["IsEnabled"] = false,
             });
 
@@ -192,8 +193,16 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException($"Unknown step type(s): {string.Join(", ", unknown)}. Use only the steps in {GuideUrl} (section 5), with their exact casing.");
         }
 
+        /// <summary>The step types an action may use: the steps, and the old types that now run as one of them.</summary>
         internal static HashSet<string> StepTypes(IEnumerable<NordvikManager.Services.Implementations.ActionSteps.IActionStepDefinition> steps) =>
-            steps.Select(s => s.Value).ToHashSet(StringComparer.Ordinal);
+            steps.Select(s => s.Value).Concat(StepAliases.All.Select(a => a.Old)).ToHashSet(StringComparer.Ordinal);
+
+        /// <summary>The steps as stored: old step types (StepAliases) in their new form.</summary>
+        internal static string Stored(JsonElement content)
+        {
+            var steps = JToken.Parse(content.GetRawText());
+            return StepAliases.Upgrade(steps) > 0 ? steps.ToString(Newtonsoft.Json.Formatting.None) : content.GetRawText();
+        }
 
         /// <summary>Every { "Type": ..., "Data": ... } object, at any depth (blocks hold steps), must be a known step.</summary>
         private static void CollectUnknownSteps(JsonElement element, ISet<string> unknown, ISet<string> stepTypes)

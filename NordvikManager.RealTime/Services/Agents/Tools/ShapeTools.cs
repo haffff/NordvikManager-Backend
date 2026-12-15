@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -20,6 +20,10 @@ namespace NordvikManager.Services.Agents.Tools
     {
         public const int MaxPoints = 100;
         public const double MaxSize = 100_000;
+
+        private readonly IElementService elements;
+
+        public DrawShapeTool(IElementService elements) => this.elements = elements;
 
         private static readonly string[] Shapes = { "rect", "circle", "polygon", "text" };
         private static readonly Regex Hex = new("^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$", RegexOptions.CultureInvariant);
@@ -89,16 +93,8 @@ namespace NordvikManager.Services.Agents.Tools
             obj["mapId"] = mapId;
             obj["layer"] = layer;
 
-            var data = new JObject
-            {
-                ["object"] = obj.ToString(Newtonsoft.Json.Formatting.None),
-                ["mapId"] = mapId,
-                ["layer"] = layer,
-            };
-            if (AgentArgs.Bool(args, "gmOnly"))
-                data["gmOnly"] = true;
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.ElementAdd, data);
-            return AgentToolResult.Json(new { id = processed.Data?["id"]?.ToString(), mapId, shape, layer });
+            var id = await elements.AddAsync(context.Game, mapId, layer, obj, gmOnly: AgentArgs.Bool(args, "gmOnly"));
+            return AgentToolResult.Json(new { id, mapId, shape, layer });
         }
 
         private static JObject Rect(JsonElement args)

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.WebSockets.Core;
 
@@ -23,64 +24,57 @@ namespace NordvikManager.Services.Agents.Tools
             ("height", "integer", "Height in map pixels.", false),
         };
 
-        /// <summary>settings_map's partial map (only the fields given), or null when none was.</summary>
-        public static JObject? Changes(JsonElement args)
+        /// <summary>The settings given (IMapService checks them).</summary>
+        public static MapSettings Read(JsonElement args) => new()
         {
-            var map = new JObject();
-            if (AgentArgs.String(args, "name") is { } name)
-            {
-                name = name.Trim();
-                if (name.Length is 0 or > 100)
-                    throw new AgentToolException("\"name\" is 1 to 100 characters.");
-                map["name"] = name;
-            }
-            foreach (var (field, min, max) in new[] { ("gridSize", 5, 1000), ("width", 100, 20000), ("height", 100, 20000) })
-                if (AgentArgs.Number(args, field) is { } number)
-                {
-                    if (number < min || number > max)
-                        throw new AgentToolException($"\"{field}\" is from {min} to {max}.");
-                    map[field] = (int)Math.Round(number);
-                }
-            if (UpdateElementTool.Has(args, "gridVisible"))
-                map["gridVisible"] = AgentArgs.Bool(args, "gridVisible", true);
-            if (AgentArgs.String(args, "gridColor") is { } color)
-                map["gridColor"] = color.Trim();
-            return map.Count == 0 ? null : map;
-        }
+            Name = AgentArgs.String(args, "name"),
+            GridSize = Whole(AgentArgs.Number(args, "gridSize")),
+            GridVisible = UpdateElementTool.Has(args, "gridVisible") ? AgentArgs.Bool(args, "gridVisible", true) : null,
+            GridColor = AgentArgs.String(args, "gridColor"),
+            Width = Whole(AgentArgs.Number(args, "width")),
+            Height = Whole(AgentArgs.Number(args, "height")),
+        };
 
-        public static Task Apply(AgentToolContext context, Guid mapId, JObject changes)
-        {
-            changes["id"] = mapId;
-            return context.RunCommandAsync(WebSocketCommandNames.SettingsMap, changes);
-        }
+        // Out of int's range is out of IMapService's range too: its check names the field.
+        private static int? Whole(double? number) => number == null ? null : (int)Math.Clamp(Math.Round(number.Value), int.MinValue, int.MaxValue);
     }
 
     public sealed class CreateMapTool : IAgentTool
     {
+        private readonly IMapService maps;
+
+        public CreateMapTool(IMapService maps) => this.maps = maps;
+
         public string Name => "create_map";
         public bool RunsGameOnly => true;
         public bool ChangesGame => true;
         public string Description =>
-            "Adds a map (a scene: background, tokens, grid), with its name and grid. " +
-            "Nobody sees it until it's shown (show_map). Returns its id.";
-        public JsonObject InputSchema => AgentArgs.Schema(AgentMapSettings.Fields);
+            "Adds a map (a scene: background, tokens, grid), with its name and grid; with imageId, that image material is its " +
+            "background and the map takes its size. Nobody sees it until it's shown (show_map). Returns its id.";
+        public JsonObject InputSchema
+        {
+            get
+            {
+                var schema = AgentArgs.Schema(AgentMapSettings.Fields);
+                schema["properties"]!["imageId"] = new JsonObject { ["type"] = "string", ["description"] = "An image material (list_materials) for its background." };
+                return schema;
+            }
+        }
         public bool ReadOnly => false;
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
-            var changes = AgentMapSettings.Changes(args);
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.MapAdd, new JObject());
-            var map = processed.Data as JObject;
-            if (!Guid.TryParse((map?["Id"] ?? map?["id"])?.ToString(), out var id))
-                throw new AgentToolException("The map was added, but its id didn't come back: see get_game_overview.");
-            if (changes != null)
-                await AgentMapSettings.Apply(context, id, changes);
-            return AgentToolResult.Json(new { id, name = changes?["name"]?.ToString() ?? (map?["Name"] ?? map?["name"])?.ToString() });
+            var (id, name) = await maps.CreateAsync(context.Game, AgentMapSettings.Read(args), imageId: AgentArgs.Guid(args, "imageId"));
+            return AgentToolResult.Json(new { id, name });
         }
     }
 
     public sealed class UpdateMapTool : IAgentTool
     {
+        private readonly IMapService maps;
+
+        public UpdateMapTool(IMapService maps) => this.maps = maps;
+
         public string Name => "update_map";
         public bool ChangesGame => true;
         public string Description =>
@@ -98,16 +92,21 @@ namespace NordvikManager.Services.Agents.Tools
 
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
-            var changes = AgentMapSettings.Changes(args)
-                ?? throw new AgentToolException("Nothing to change: give name, gridSize, gridVisible, gridColor, width or height.");
+            var settings = AgentMapSettings.Read(args);
+            if (settings.IsEmpty)
+                throw new AgentToolException("Nothing to change: give name, gridSize, gridVisible, gridColor, width or height.");
             var mapId = await AgentMaps.ResolveAsync(context, args);
-            await AgentMapSettings.Apply(context, mapId, changes);
+            await maps.UpdateAsync(context.Game, mapId, settings);
             return AgentToolResult.Ok("Updated.");
         }
     }
 
     public sealed class CreateBattleMapTool : IAgentTool
     {
+        private readonly IMapService maps;
+
+        public CreateBattleMapTool(IMapService maps) => this.maps = maps;
+
         public string Name => "create_battle_map";
         public bool ChangesGame => true;
         public string Description =>
@@ -122,13 +121,17 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var name = AgentArgs.RequiredString(args, "name").Trim();
             var mapId = AgentArgs.Guid(args, "mapId", required: true)!.Value;
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.BattleMapAdd, new JObject { ["name"] = name, ["mapId"] = mapId });
-            return AgentToolResult.Json(new { id = processed.Data?["id"]?.ToString(), name, mapId });
+            var id = await maps.CreateViewAsync(context.Game, name, mapId);
+            return AgentToolResult.Json(new { id, name, mapId });
         }
     }
 
     public sealed class ShowMapTool : IAgentTool
     {
+        private readonly IMapService maps;
+
+        public ShowMapTool(IMapService maps) => this.maps = maps;
+
         public string Name => "show_map";
         public bool ChangesGame => true;
         public string Description =>
@@ -150,7 +153,7 @@ namespace NordvikManager.Services.Agents.Tools
                     ? "There is no such battle map: see get_game_overview."
                     : "The game has no battle map view: add one with create_battle_map.");
 
-            await context.RunCommandAsync(WebSocketCommandNames.MapChange, new JObject { ["id"] = view.Id, ["mapId"] = mapId });
+            await maps.ShowAsync(context.Game, view.Id.Value, mapId);
             return AgentToolResult.Ok($"\"{view.Name}\" now shows the map.");
         }
     }

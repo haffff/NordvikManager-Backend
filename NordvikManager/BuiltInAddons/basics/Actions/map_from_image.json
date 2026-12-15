@@ -1,0 +1,29 @@
+{
+  "name": "map_from_image",
+  "hook": 0,
+  "prefix": "basics",
+  "isEnabled": false,
+  "description": "Makes a map with the right-clicked image as its background, sized to the image, and shows it.",
+  "content": [
+    {
+      "id": "b4a51c00-0000-4000-8000-000000000201",
+      "Data": {
+        "Label": "A map with the image as its background, named after it",
+        "Operation": "Create",
+        "Name": "%resourceName%",
+        "ImageId": "%resourceId%",
+        "Output": "newMap"
+      },
+      "Type": "Map"
+    },
+    {
+      "id": "b4a51c00-0000-4000-8000-000000000202",
+      "Data": {
+        "Label": "Show it in the battle map view the GM is looking at",
+        "Operation": "Show",
+        "MapId": "%newMap%"
+      },
+      "Type": "Map"
+    }
+  ]
+}

@@ -18,6 +18,8 @@ namespace NordvikManager.Models
         public bool Deferred { get; set; }
         /// <summary>The value the step uses when the argument isn't set (e.g. true for a switch that is on unless turned off).</summary>
         public object? Default { get; set; }
+        /// <summary>The fixed choices (OptionsAttribute), e.g. a step's operations; null when it takes any value.</summary>
+        public string[]? Options { get; set; }
         /// <summary>For an output argument: what the variable it names holds.</summary>
         public OutputShape? Output { get; set; }
     }
@@ -51,5 +53,16 @@ namespace NordvikManager.Models
     public class GetActionsDefinitionaResponse
     {
         public ActionDefinitionResponse[] StepDefinitions { get; set; }
+        /// <summary>Old step types and the steps they now are (StepAliases): the editor shows an action's old steps in their new form.</summary>
+        public StepAliasResponse[] Aliases { get; set; } = System.Array.Empty<StepAliasResponse>();
+    }
+
+    /// <summary>An old step type: run as <see cref="New"/>, with the fields in <see cref="Set"/> set and those in <see cref="Rename"/> renamed.</summary>
+    public class StepAliasResponse
+    {
+        public string Old { get; set; }
+        public string New { get; set; }
+        public Dictionary<string, string> Set { get; set; }
+        public Dictionary<string, string> Rename { get; set; }
     }
 }

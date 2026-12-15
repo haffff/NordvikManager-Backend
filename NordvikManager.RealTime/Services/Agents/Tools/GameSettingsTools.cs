@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
 using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -17,6 +18,10 @@ namespace NordvikManager.Services.Agents.Tools
     /// </summary>
     public sealed class UpdateGameSettingsTool : IAgentTool
     {
+        private readonly IPropertyService properties;
+
+        public UpdateGameSettingsTool(IPropertyService properties) => this.properties = properties;
+
         private enum Kind { Text, Bool, Number, Color, IdList }
 
         private static readonly Dictionary<string, (Kind Kind, string Description)> Settings = new(StringComparer.Ordinal)
@@ -91,7 +96,7 @@ namespace NordvikManager.Services.Agents.Tools
             if (name != null)
                 await context.RunCommandAsync(WebSocketCommandNames.SettingsGame, new JObject { ["name"] = name });
             foreach (var (key, value) in values)
-                await AgentProperties.SetAsync(context, context.GameId, key, value);
+                await AgentProperties.SetAsync(context, properties, context.GameId, key, value);
 
             var changed = values.Select(v => v.Key).Prepend(name != null ? "name" : null).Where(k => k != null);
             return AgentToolResult.Ok($"Changed: {string.Join(", ", changed)}. Players see it after reopening the settings.");

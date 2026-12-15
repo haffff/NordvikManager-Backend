@@ -17,8 +17,8 @@ using Newtonsoft.Json.Linq;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Turn order steps change the order as System, then tell everyone (and the hooks)
-    // exactly as a player's command would.
+    // Turn order steps change the order as System through the lobby's turnorder_* command
+    // (ITurnOrderService), so everyone (and the hooks) hear of it as of a player's change.
     public class TurnOrderStepDefinitionsTests
     {
         private sealed class RecordingConnection : IPlayerConnection
@@ -42,6 +42,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var scopes = new ServiceCollection()
                 .AddSingleton(_mediator.Object)
                 .AddSingleton(new Mock<IActionProcessingService>().Object)
+                .AddScoped<NordvikManager.WebSockets.Handlers.IWebSocketHandler, NordvikManager.WebSockets.Handlers.TurnOrderHandler>()
                 .BuildServiceProvider()
                 .GetRequiredService<IServiceScopeFactory>();
             _lobby = new GameLobby(scopes) { GameId = Guid.NewGuid(), SystemPlayer = new PlayerDTO { Id = Guid.NewGuid(), Name = "System" } };
@@ -55,12 +56,14 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             return variables;
         }
 
+        private static readonly ITurnOrderService TurnOrder = new TurnOrderService();
+
         private TurnOrderCommand Sent => Assert.Single(_sent);
 
         [Fact]
         public async Task NextTurn_AdvancesAsSystem_AndTellsEveryone()
         {
-            await Run(new NextTurnStepDefinition(), new { MapId = _mapId.ToString() });
+            await Run(new NextTurnStepDefinition(TurnOrder), new { MapId = _mapId.ToString() });
 
             Assert.Equal((TurnOrderOperation.Advance, 1), (Sent.Operation, Sent.Direction));
             Assert.Equal((_lobby.GameId, _mapId), (Sent.GameId, Sent.MapId));
@@ -73,7 +76,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Fact]
         public async Task PreviousTurn_StepsBack()
         {
-            await Run(new PreviousTurnStepDefinition(), new { MapId = _mapId.ToString() });
+            await Run(new PreviousTurnStepDefinition(TurnOrder), new { MapId = _mapId.ToString() });
 
             Assert.Equal((TurnOrderOperation.Advance, -1), (Sent.Operation, Sent.Direction));
         }
@@ -83,7 +86,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var token = Guid.NewGuid();
 
-            var variables = await Run(new AddToTurnOrderStepDefinition(),
+            var variables = await Run(new AddToTurnOrderStepDefinition(TurnOrder),
                 new { MapId = _mapId.ToString(), ElementId = token.ToString(), Initiative = "17", Hidden = "true", Output = "entry" });
 
             var entry = Assert.Single(Sent.Entries!);
@@ -96,7 +99,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var token = Guid.NewGuid();
 
-            await Run(new SetInitiativeStepDefinition(), new { MapId = _mapId.ToString(), ElementId = token.ToString(), Initiative = "12.5", Sort = "true" });
+            await Run(new SetInitiativeStepDefinition(TurnOrder), new { MapId = _mapId.ToString(), ElementId = token.ToString(), Initiative = "12.5", Sort = "true" });
 
             Assert.Equal((TurnOrderOperation.Update, (Guid?)token, 12.5, true), (Sent.Operation, Sent.ElementId, Sent.Initiative!.Value, Sent.SortAfter));
         }
@@ -119,7 +122,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             _mediator.Setup(m => m.Send(It.IsAny<GetBattleMapsCommand>(), It.IsAny<CancellationToken>()))
                      .ReturnsAsync(new List<BattleMapDto> { new() { Id = Guid.NewGuid(), MapId = Guid.NewGuid() }, new() { Id = Guid.NewGuid(), MapId = Guid.NewGuid() } });
 
-            await Run(new SortTurnOrderStepDefinition(), new { MapId = "" }, new Dictionary<string, object> { ["mapId"] = _mapId.ToString() });
+            await Run(new SortTurnOrderStepDefinition(TurnOrder), new { MapId = "" }, new Dictionary<string, object> { ["mapId"] = _mapId.ToString() });
 
             Assert.Equal(_mapId, Sent.MapId);
         }
@@ -130,7 +133,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             _mediator.Setup(m => m.Send(It.IsAny<GetBattleMapsCommand>(), It.IsAny<CancellationToken>()))
                      .ReturnsAsync(new List<BattleMapDto> { new() { Id = Guid.NewGuid(), MapId = _mapId } });
 
-            await Run(new SortTurnOrderStepDefinition(), new { MapId = "" });
+            await Run(new SortTurnOrderStepDefinition(TurnOrder), new { MapId = "" });
 
             Assert.Equal((TurnOrderOperation.Sort, _mapId), (Sent.Operation, Sent.MapId));
         }
@@ -139,7 +142,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public async Task InvalidNumbers_AreReported()
         {
             var ex = await Assert.ThrowsAsync<ActionProcessException>(() =>
-                Run(new AddToTurnOrderStepDefinition(), new { MapId = _mapId.ToString(), Name = "Lair", Initiative = "fast" }));
+                Run(new AddToTurnOrderStepDefinition(TurnOrder), new { MapId = _mapId.ToString(), Name = "Lair", Initiative = "fast" }));
             Assert.Contains("'Initiative'", ex.Message);
         }
     }

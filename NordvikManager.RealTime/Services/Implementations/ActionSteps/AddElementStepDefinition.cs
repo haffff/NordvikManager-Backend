@@ -1,9 +1,7 @@
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
-using NordvikManager.WebSockets;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 using MediatR;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -17,6 +15,10 @@ namespace NordvikManager.Services.Implementations.ActionSteps
     public class AddElementStepDefinition : IActionStepDefinition
     {
         private const int MapLayer = -100;
+
+        private readonly IElementService elements;
+
+        public AddElementStepDefinition(IElementService elements) => this.elements = elements;
 
         public string Name => "Add Element";
         public string Value => "AddElement";
@@ -35,21 +37,11 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             var shape = await MapShape.BuildAsync(mediator, gameLobby, variables, "AddElement",
                 new MapShape.Spec(data.Shape, data.At, data.Toward, data.Radius, data.Width, data.Height, data.Angle, data.Color, data.Text), grid);
 
-            var command = new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ElementAdd,
-                GameId = gameLobby.GameId,
-                Data = new JObject
-                {
-                    ["object"] = shape.ToString(Newtonsoft.Json.Formatting.None),
-                    ["mapId"] = mapId,
-                    ["layer"] = (int)MapShape.Number("AddElement", data.Layer, "Layer", MapLayer),
-                },
-            };
-            await ElementStepHelper.SendAsync(gameLobby, command, "AddElement");
+            var layer = (int)MapShape.Number("AddElement", data.Layer, "Layer", MapLayer);
+            var id = await elements.AddAsync(GameCall.AsSystem(mediator, gameLobby), mapId, layer, shape);
 
             if (!string.IsNullOrWhiteSpace(data.Output))
-                variables[data.Output] = command.Data["id"]?.ToString();
+                variables[data.Output] = id;
         }
     }
 }

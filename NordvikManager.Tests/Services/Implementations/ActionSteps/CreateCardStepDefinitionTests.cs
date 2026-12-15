@@ -32,7 +32,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
     public class CreateCardStepDefinitionTests
     {
         private readonly Mock<IMediator> _mediator = new();
-        private readonly CreateCardStepDefinition _step = new();
+        private readonly CreateCardStepDefinition _step = new(new CardService());
 
         private static ActionStep MakeStep(string name, string templateId, string owner = null, string output = "newCardId") =>
             new ActionStep

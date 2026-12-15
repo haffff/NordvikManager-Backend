@@ -106,7 +106,8 @@ namespace NordvikManager.Api.Endpoints
 
             GetActionsDefinitionaResponse stepDefinitions = new GetActionsDefinitionaResponse()
             {
-                StepDefinitions = StepDefinitionMetadata.Build(services)
+                StepDefinitions = StepDefinitionMetadata.Build(services),
+                Aliases = StepAliases.Describe(),
             };
 
             return ApiResult.Ok(stepDefinitions);

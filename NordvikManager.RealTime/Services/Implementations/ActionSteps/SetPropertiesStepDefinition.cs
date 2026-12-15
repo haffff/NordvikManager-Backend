@@ -4,6 +4,7 @@ using NordvikManager.Infrastructure.Interfaces;
 using NordvikManager.Extensions;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
+using NordvikManager.Services.Interfaces;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using System;
@@ -19,10 +20,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
     public class SetPropertiesStepDefinition : IActionStepDefinition, IDeferredArgumentsStep
     {
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IPropertyService properties;
 
-        public SetPropertiesStepDefinition(IServiceScopeFactory scopeFactory)
+        public SetPropertiesStepDefinition(IServiceScopeFactory scopeFactory, IPropertyService properties)
         {
             _scopeFactory = scopeFactory;
+            this.properties = properties;
         }
 
         public string Name => "Set Properties";
@@ -55,10 +58,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 ?? throw new ActionProcessException($"SetProperties: no entity with ID '{parentGuid}' found in the current game.");
 
             var resolver = new ActionTokenResolver(dbContext, gameLobby.GameId);
+            var call = GameCall.AsSystem(mediator, gameLobby);
+            var how = new PropertyWrite { EntityName = entityName };
             foreach (var (name, rawValue) in assignments)
             {
                 var value = await resolver.ResolveAsync(rawValue, variables);
-                await SetPropertyStepDefinition.SetAsync(mediator, gameLobby, parentGuid, entityName, name, value);
+                await properties.SetAsync(call, parentGuid, name, value, how);
             }
         }
 

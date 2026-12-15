@@ -1,11 +1,7 @@
-using NordvikManager.Application.Commands.Actions.BuildToken;
-using NordvikManager.Application.Exceptions;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
-using NordvikManager.WebSockets;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 using MediatR;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -19,6 +15,10 @@ namespace NordvikManager.Services.Implementations.ActionSteps
     /// </summary>
     public class SpawnTokenStepDefinition : IActionStepDefinition
     {
+        private readonly IElementService elements;
+
+        public SpawnTokenStepDefinition(IElementService elements) => this.elements = elements;
+
         public string Name => "Spawn Token";
         public string Value => "SpawnToken";
         public IReadOnlyList<string> Keywords => new[] { "place", "token", "monster", "summon", "put on map", "creature" };
@@ -32,44 +32,16 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             var data = step.Data.ToObject<SpawnTokenStepData>()!;
             var mapId = await ActiveMap.MapIdAsync(mediator, gameLobby, variables, "SpawnToken", data.MapId);
 
-            BuiltToken token;
-            try
-            {
-                token = await mediator.Send(new BuildTokenCommand
-                {
-                    GameId = gameLobby.GameId,
-                    Player = gameLobby.SystemPlayer,
-                    MapId = mapId,
-                    CardId = string.IsNullOrWhiteSpace(data.CardId) ? null : ElementStepHelper.ParseGuid("SpawnToken", "CardId", data.CardId),
-                    Token = data.Token,
-                    Image = data.Image,
-                    X = MapShape.Number("SpawnToken", data.X, "X", 0),
-                    Y = MapShape.Number("SpawnToken", data.Y, "Y", 0),
-                });
-            }
-            catch (ArgumentException e)
-            {
-                throw new ActionProcessException($"SpawnToken: {e.Message}");
-            }
-
-            var command = new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ElementAdd,
-                GameId = gameLobby.GameId,
-                Data = new JObject
-                {
-                    ["object"] = token.Object.ToString(Newtonsoft.Json.Formatting.None),
-                    ["mapId"] = mapId,
-                    ["layer"] = (int)token.Object["layer"]!,
-                    ["properties"] = new JArray(
-                        new JObject { ["name"] = "tokenSize", ["value"] = token.Size.ToString() },
-                        new JObject { ["name"] = "isToken", ["value"] = "true" }),
-                },
-            };
-            await ElementStepHelper.SendAsync(gameLobby, command, "SpawnToken");
+            var source = new TokenSource(
+                string.IsNullOrWhiteSpace(data.CardId) ? null : ElementStepHelper.ParseGuid("SpawnToken", "CardId", data.CardId),
+                data.Token,
+                data.Image,
+                MapShape.Number("SpawnToken", data.X, "X", 0),
+                MapShape.Number("SpawnToken", data.Y, "Y", 0));
+            var (id, _) = await elements.SpawnTokenAsync(GameCall.AsSystem(mediator, gameLobby), mapId, source);
 
             if (!string.IsNullOrWhiteSpace(data.Output))
-                variables[data.Output] = command.Data["id"]?.ToString();
+                variables[data.Output] = id;
         }
     }
 }
