@@ -60,8 +60,8 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Theory]
         [InlineData("Toward", "line|cone")]
         [InlineData("Radius", "circle|line|cone")]
-        [InlineData("Width", "rect|line")]
-        [InlineData("Height", "rect")]
+        [InlineData("Width", "rect|line|image")]
+        [InlineData("Height", "rect|image")]
         [InlineData("Angle", "cone")]
         public void Element_ShapeArguments_ShowForAddAndTheirShapes(string argument, string shapes)
         {
@@ -189,7 +189,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("Find", "What", "findkind")]
         [InlineData("Find", "Shape", "areashape")]
         [InlineData("ShowMarker", "Shape", "markershape")]
-        [InlineData("Element", "Shape", "markershape")]
+        [InlineData("Element", "ImageId", "resourceid")]
         [InlineData("Element", "MapId", "mapid")]
         [InlineData("RequestPoint", "Shape", "pointshape")]
         [InlineData("RequestPoint", "SnapToGrid", "gridsnap")]

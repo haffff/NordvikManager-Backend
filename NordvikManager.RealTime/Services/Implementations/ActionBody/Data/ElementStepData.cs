@@ -17,14 +17,27 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? ElementId { get; set; }
 
         [ShowIf("Operation", "Add")]
-        [UIType("markershape")]
+        [Options("circle", "rect", "line", "cone", "text", "image", "custom")]
         [DefaultValue("circle")]
-        [Description("circle (default), rect, line, cone or text.")]
+        [Description("circle (default), rect, line, cone, text; image: a picture from the materials (not a token); or custom: a fabric.js object you write.")]
         public string? Shape { get; set; }
 
         [ShowIf("Operation", "Add")]
-        [Description("Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; " +
-            "where a line or cone starts.")]
+        [ShowIf("Shape", "custom")]
+        [UIType("textarea")]
+        [Description("Custom: a fabric.js object as JSON, e.g. { \"type\": \"ellipse\", \"rx\": 80, \"ry\": 40, \"fill\": \"#3366ff88\" }. " +
+            "Positions are map pixels; with At, it's placed there (its left / top).")]
+        public string? Object { get; set; }
+
+        [ShowIf("Operation", "Add")]
+        [ShowIf("Shape", "image")]
+        [UIType("resourceid")]
+        [Description("Image: the picture, an image material. Pick one, or type its GUID / %variable% (e.g. %resourceId% from the Materials panel's right-click menu).")]
+        public string? ImageId { get; set; }
+
+        [ShowIf("Operation", "Add")]
+        [Description("Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect, text or image; " +
+            "where a line or cone starts. Custom: optional.")]
         public string? At { get; set; }
 
         [ShowIf("Operation", "Add")]
@@ -38,13 +51,13 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? Radius { get; set; }
 
         [ShowIf("Operation", "Add")]
-        [ShowIf("Shape", "rect|line")]
-        [Description("Rect: its width, in squares; line: its width (default 1).")]
+        [ShowIf("Shape", "rect|line|image")]
+        [Description("Rect: its width, in squares; line: its width (default 1); image: its width in squares (empty: from Height, or the image's own size).")]
         public string? Width { get; set; }
 
         [ShowIf("Operation", "Add")]
-        [ShowIf("Shape", "rect")]
-        [Description("Rect: its height, in squares.")]
+        [ShowIf("Shape", "rect|image")]
+        [Description("Rect: its height, in squares; image: its height in squares (empty: from Width, or the image's own size).")]
         public string? Height { get; set; }
 
         [ShowIf("Operation", "Add")]

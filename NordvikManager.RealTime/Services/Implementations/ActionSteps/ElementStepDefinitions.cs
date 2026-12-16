@@ -30,7 +30,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public IReadOnlyList<string> Keywords => new[] { "draw", "shape", "circle", "wall", "area", "zone", "text on map", "add to map",
             "move", "teleport", "push", "rotate", "resize", "scale", "hide", "show", "recolour", "color", "layer", "token", "remove", "delete" };
         public string Category => "Map";
-        public string Description => "Adds a circle, rectangle, line, cone or text to a map, saved like one a player drew (e.g. a wall of fire); " +
+        public string Description => "Adds a circle, rectangle, line, cone, text or picture (an image material, not a token) to a map, saved like one a player drew or dropped (e.g. a wall of fire); " +
             "changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; " +
             "moves one, which players see glide; or deletes one. For a shape that only shows for a while, use Show Marker. " +
             "Update and Move fire Element Updated / Element Moved: an action on those hooks that changes the same element will loop.";
@@ -49,8 +49,13 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 {
                     var mapId = await ActiveMap.MapIdAsync(mediator, gameLobby, variables, Step, data.MapId);
                     var grid = await MapShape.GridSizeAsync(mediator, gameLobby, mapId);
-                    var shape = await MapShape.BuildAsync(mediator, gameLobby, variables, Step,
-                        new MapShape.Spec(data.Shape, data.At, data.Toward, data.Radius, data.Width, data.Height, data.Angle, data.Color, data.Text), grid);
+                    var kind = data.Shape?.Trim().ToLowerInvariant();
+                    var shape = kind == "image"
+                        ? await MapShape.ImageAsync(mediator, gameLobby, Step, data.ImageId, data.At, data.Width, data.Height, grid, mapId)
+                        : kind == "custom"
+                        ? await MapShape.CustomAsync(mediator, gameLobby, Step, data.Object, data.At)
+                        : await MapShape.BuildAsync(mediator, gameLobby, variables, Step,
+                            new MapShape.Spec(data.Shape, data.At, data.Toward, data.Radius, data.Width, data.Height, data.Angle, data.Color, data.Text), grid);
                     var layer = Given(data.Layer) ? ElementStepHelper.ParseLayer(Step, data.Layer!) : MapLayer;
                     var id = await elements.AddAsync(call, mapId, layer, shape);
                     if (!string.IsNullOrWhiteSpace(data.Output))

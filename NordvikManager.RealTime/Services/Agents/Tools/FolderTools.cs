@@ -5,39 +5,30 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using NordvikManager.Application.Commands.TreeEntry.EnsureFolderPath;
 using NordvikManager.Application.DataTransferObjects;
-using NordvikManager.Application.Services;
+using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.WebSockets.Core;
 
 namespace NordvikManager.Services.Agents.Tools
 {
     // Folders for AIs: making, renaming, moving and removing the folders of a panel (Cards,
     // Templates, Materials, Maps, Playlists...), and moving things into them, as dragging in the
-    // panel does. Through the lobby's tree_* commands (open panels follow), with their checks:
-    // folders are for who runs the game.
+    // panel does. What changes is IFolderService's (shared with the Folder step); folders are for
+    // who runs the game (RunsGameOnly).
 
     internal static class AgentFolderPanels
     {
-        public static readonly Dictionary<string, string> Trees = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["cards"] = TreeEntryTypes.Card,
-            ["templates"] = TreeEntryTypes.CardTemplate,
-            ["views"] = TreeEntryTypes.CustomView,
-            ["materials"] = AgentFolders.Materials,
-            ["maps"] = AgentFolders.Maps,
-            ["playlists"] = TreeEntryTypes.Playlist,
-            ["soundboards"] = TreeEntryTypes.Soundboard,
-        };
+        public static IReadOnlyDictionary<string, string> Trees => FolderPanels.Trees;
 
-        public const string PanelHelp = "cards, templates, views, materials, maps, playlists or soundboards.";
+        public const string PanelHelp = FolderPanels.Help;
 
         public static (string Panel, string EntryType) Panel(JsonElement args)
         {
             var panel = AgentArgs.String(args, "panel")?.Trim();
-            if (panel == null || !Trees.TryGetValue(panel, out var entryType))
-                throw new AgentToolException("\"panel\" is one of: " + PanelHelp);
-            return (panel.ToLowerInvariant(), entryType);
+            return FolderPanels.EntryType(panel) is { } entryType
+                ? (panel!.ToLowerInvariant(), entryType)
+                : throw new AgentToolException("\"panel\" is one of: " + PanelHelp);
         }
 
         /// <summary>Moves a tree entry (an item's, or a folder) to the end of a folder, or of the top level.</summary>
@@ -52,13 +43,17 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class FoldersTool : IAgentTool
     {
-        private static readonly Dictionary<string, Func<AgentToolContext, JsonElement, Task<AgentToolResult>>> Ops = new(StringComparer.OrdinalIgnoreCase)
+        private static readonly Dictionary<string, Func<IFolderService, AgentToolContext, JsonElement, Task<AgentToolResult>>> Ops = new(StringComparer.OrdinalIgnoreCase)
         {
             ["create"] = CreateFolder.RunAsync,
             ["file"] = MoveToFolder.RunAsync,
             ["update"] = UpdateFolder.RunAsync,
             ["delete"] = DeleteFolder.RunAsync,
         };
+
+        private readonly IFolderService folders;
+
+        public FoldersTool(IFolderService folders) => this.folders = folders;
 
         public string Name => "folders";
         public bool RunsGameOnly => true;
@@ -94,46 +89,21 @@ namespace NordvikManager.Services.Agents.Tools
         {
             var op = AgentArgs.RequiredString(args, "op").Trim();
             return Ops.TryGetValue(op, out var run)
-                ? run(context, args)
+                ? run(folders, context, args)
                 : throw new AgentToolException("\"op\" is one of: create, file, update, delete.");
         }
     }
 
     internal static class CreateFolder
     {
-        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(IFolderService folders, AgentToolContext context, JsonElement args)
         {
             var (panel, entryType) = AgentFolderPanels.Panel(args);
             var path = AgentFolders.Normalize(AgentArgs.String(args, "path"));
             if (path.Length == 0)
                 throw new AgentToolException("Give the folder's \"path\", e.g. \"NPCs/Villagers\".");
-            var lobby = context.Lobby ?? throw new AgentToolException("The game isn't running: the GM has to start a session first.");
-
-            var (_, created) = await context.Mediator.Send(new EnsureFolderPathCommand
-            {
-                GameID = context.GameId,
-                Player = context.Call.Actor,
-                EntryType = entryType,
-                Path = path,
-            });
-
-            if (created.Count > 0)
-            {
-                // Open panels of this tree reload it for entries they don't know (as the Card step does).
-                var entries = JArray.FromObject(created, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
-                {
-                    ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver(),
-                }));
-                entries.Add(new JObject { ["entryType"] = entryType });
-                await lobby.HandlePostCommand(context.Call.Actor, new WebSockets.WebSocketCommand
-                {
-                    Command = WebSocketCommandNames.TreeAdd,
-                    Data = entries,
-                    Result = WebSocketCommandNames.ResultOk,
-                });
-            }
-
-            return AgentToolResult.Json(new { panel, folder = path, created = created.Count });
+            var (_, created) = await folders.CreateAsync(context.Game, entryType, path);
+            return AgentToolResult.Json(new { panel, folder = path, created });
         }
     }
 
@@ -141,9 +111,9 @@ namespace NordvikManager.Services.Agents.Tools
     {
         public const int MaxItems = 50;
 
-        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(IFolderService folders, AgentToolContext context, JsonElement args)
         {
-            var (panel, entryType) = AgentFolderPanels.Panel(args);
+            var (_, entryType) = AgentFolderPanels.Panel(args);
             var ids = new List<Guid>();
             if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("ids", out var given) && given.ValueKind == JsonValueKind.Array)
                 foreach (var item in given.EnumerateArray())
@@ -154,82 +124,33 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("\"ids\": the ids of what to move.");
             if (ids.Count > MaxItems)
                 throw new AgentToolException($"At most {MaxItems} at a time.");
-
-            var folders = await AgentFolders.LoadAsync(context, entryType);
             var folderArg = AgentArgs.String(args, "folder")?.Trim();
-            var top = folderArg == "/";
-            var target = top ? null : folders.RequireFolder(folderArg);
+            if (string.IsNullOrEmpty(folderArg))
+                throw new AgentToolException("\"folder\": the folder to put them in, or \"/\" for the top level.");
 
-            var missing = ids.Where(id => folders.EntryOf(id) == null).ToList();
-            if (missing.Count > 0)
-                throw new AgentToolException($"Not in the {panel} panel (or not yours to see): {string.Join(", ", missing)}.");
-
-            foreach (var id in ids.Distinct())
-                await AgentFolderPanels.MoveAsync(context, folders.EntryOf(id)!, target?.Id);
-
-            return AgentToolResult.Json(new { moved = ids.Distinct().Count(), folder = top ? "/" : AgentFolders.Normalize(folderArg) });
+            var moved = await folders.FileAsync(context.Game, entryType, ids, folderArg);
+            return AgentToolResult.Json(new { moved, folder = folderArg == "/" ? "/" : AgentFolders.Normalize(folderArg) });
         }
     }
 
     internal static class UpdateFolder
     {
-        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(IFolderService folders, AgentToolContext context, JsonElement args)
         {
             var (_, entryType) = AgentFolderPanels.Panel(args);
-            var folders = await AgentFolders.LoadAsync(context, entryType);
-            var path = AgentFolders.Normalize(AgentArgs.String(args, "path"));
-            var folder = folders.RequireFolder(path);
-            var name = AgentArgs.String(args, "name")?.Trim();
-            var moveTo = AgentArgs.String(args, "moveTo")?.Trim();
-            if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(moveTo))
-                throw new AgentToolException("Give a new \"name\", a folder to \"moveTo\", or both.");
-            if (name != null && name.Contains('/'))
-                throw new AgentToolException("A folder's name can't hold \"/\" (that separates folders in a path).");
-
-            if (!string.IsNullOrEmpty(name))
-            {
-                // Same place: only the name changes.
-                await context.RunCommandAsync(WebSocketCommandNames.TreeUpdate, new JObject
-                {
-                    ["id"] = folder.Id.ToString(),
-                    ["name"] = name,
-                    ["parentId"] = folder.ParentId?.ToString(),
-                    ["next"] = folder.Next?.ToString(),
-                });
-            }
-
-            var newPath = path.Contains('/') && !string.IsNullOrEmpty(name) ? path[..path.LastIndexOf('/')] + "/" + name : name ?? path;
-            if (!string.IsNullOrEmpty(moveTo))
-            {
-                Guid? into = null;
-                if (moveTo != "/")
-                {
-                    var target = AgentFolders.Normalize(moveTo);
-                    if (target.Equals(path, StringComparison.OrdinalIgnoreCase) || target.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase))
-                        throw new AgentToolException("A folder can't go into itself or one of its own subfolders.");
-                    into = folders.RequireFolder(target).Id;
-                }
-                await AgentFolderPanels.MoveAsync(context, folder, into);
-                var leaf = newPath.Contains('/') ? newPath[(newPath.LastIndexOf('/') + 1)..] : newPath;
-                newPath = into == null ? leaf : AgentFolders.Normalize(moveTo) + "/" + leaf;
-            }
-
-            return AgentToolResult.Json(new { folder = newPath });
+            var folder = await folders.UpdateAsync(context.Game, entryType, AgentArgs.String(args, "path") ?? "",
+                AgentArgs.String(args, "name"), AgentArgs.String(args, "moveTo"));
+            return AgentToolResult.Json(new { folder });
         }
     }
 
     internal static class DeleteFolder
     {
-        public static async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
+        public static async Task<AgentToolResult> RunAsync(IFolderService folders, AgentToolContext context, JsonElement args)
         {
             var (_, entryType) = AgentFolderPanels.Panel(args);
-            var folders = await AgentFolders.LoadAsync(context, entryType);
             var path = AgentFolders.Normalize(AgentArgs.String(args, "path"));
-            var folder = folders.RequireFolder(path);
-            if (folders.Folders.Any(f => f.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) || folders.HasItemsIn(path))
-                throw new AgentToolException($"\"{path}\" isn't empty: move what's in it out first.");
-
-            await context.RunCommandAsync(WebSocketCommandNames.TreeRemove, new JValue(folder.Id.ToString()));
+            await folders.DeleteAsync(context.Game, entryType, path);
             return AgentToolResult.Json(new { deleted = path });
         }
     }
