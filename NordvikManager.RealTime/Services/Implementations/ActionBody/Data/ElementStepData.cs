@@ -26,7 +26,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [ShowIf("Shape", "custom")]
         [UIType("textarea")]
         [Description("Custom: a fabric.js object as JSON, e.g. { \"type\": \"ellipse\", \"rx\": 80, \"ry\": 40, \"fill\": \"#3366ff88\" }. " +
-            "Positions are map pixels; with At, it's placed there (its left / top).")]
+            "Positions are map pixels; with At, it's placed there (its left / top). %% is a percent sign: write a token's own %hp% as %%hp%%.")]
         public string? Object { get; set; }
 
         [ShowIf("Operation", "Add")]
@@ -36,8 +36,8 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? ImageId { get; set; }
 
         [ShowIf("Operation", "Add")]
-        [Description("Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect, text or image; " +
-            "where a line or cone starts. Custom: optional.")]
+        [Description("Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; " +
+            "where a line or cone starts; image: placed around it, its corner on the grid (a 1x1 image fills the square it is in). Custom: optional.")]
         public string? At { get; set; }
 
         [ShowIf("Operation", "Add")]

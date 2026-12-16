@@ -32,9 +32,28 @@ namespace NordvikManager.Tests.ActionScenarios
             var o = StoredObject(element.Id.ToString());
             Assert.Equal("image", o["type"]);
             Assert.Equal(image.ToString(), o["resourceId"]);
-            Assert.Equal((300, 200), (Num(o["left"]), Num(o["top"])));
+            // 200 x 100 px around 300,200: its top-left corner on the grid lines at 200,150.
+            Assert.Equal((200, 150), (Num(o["left"]), Num(o["top"])));
+            Assert.Equal(("left", "top"), ((string?)o["originX"], (string?)o["originY"]));
             // 4 squares wide is 200 px: half the image, and the height follows.
             Assert.Equal((0.5, 0.5), (Num(o["scaleX"]), Num(o["scaleY"])));
+        }
+
+        [Theory]
+        [InlineData("125,125")] // the square's centre
+        [InlineData("110,140")] // anywhere in it
+        [InlineData("100,100")] // its top-left corner: the square below and right of it
+        public async Task ElementStep_AOneSquarePicture_FillsTheSquareAtIsIn(string at)
+        {
+            var (mapId, _) = await ShownMap(); // a 50 px grid
+            var image = AddMaterial(gm.Id!.Value, "coin.png", PngHeader(64, 64), MimeType.PNG);
+
+            await RunSteps(new[] { Step("Element", new { Shape = "image", ImageId = image.ToString(), At = at, Width = "1" }) });
+
+            NoErrorsLogged();
+            var o = StoredObject(Assert.Single(Db(db => db.Elements!.Where(e => e.MapId == mapId).ToList())).Id.ToString());
+            Assert.Equal((100, 100), (Num(o["left"]), Num(o["top"])));
+            Assert.Equal(50, Num(o["width"]) * Num(o["scaleX"]), 3);
         }
 
         [Fact]

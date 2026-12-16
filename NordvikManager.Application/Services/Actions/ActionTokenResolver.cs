@@ -23,6 +23,8 @@ namespace NordvikManager.Application.Services.Actions
     /// (type: game, card, player, action, map, resource)</item>
     /// <item><c>%q:{var}.prop%</c> / <c>%q:{var.path}.prop%</c> / <c>%q:&lt;guid&gt;.prop%</c> a property of the entity with that id</item>
     /// </list>
+    /// <c>%%</c> is a percent sign that starts no token (<c>%%hp%%</c> gives <c>%hp%</c>, e.g. in a
+    /// token's fabric object pasted into a step); a single <c>%</c> that starts none stays as it is.
     /// <c>.id</c> and <c>.name</c> give the entity's own id and name. Queries only see the
     /// game's own entities and never protected properties; a miss gives empty text and is
     /// listed in <see cref="Unresolved"/>.
@@ -32,7 +34,8 @@ namespace NordvikManager.Application.Services.Actions
         private const string Guid = @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
         private static readonly Regex _tokenPattern = new(
-            @"%(?:" +
+            @"(?<escaped>%%)" +
+            @"|%(?:" +
             @"q:(?<type>[A-Za-z]+)\[(?<name>[^\]]+)\]\.(?<prop>[^%]+)" +
             @"|q:\{(?<var>\w+)(?<varPath>(?:\.\w+|\[\d+\])*)\}\.(?<prop>[^%]+)" +
             @"|q:(?<guid>" + Guid + @")\.(?<prop>[^%]+)" +
@@ -69,7 +72,9 @@ namespace NordvikManager.Application.Services.Actions
             foreach (Match m in _tokenPattern.Matches(raw))
             {
                 output.Append(raw, last, m.Index - last);
-                output.Append(m.Groups["prop"].Success
+                output.Append(m.Groups["escaped"].Success
+                    ? "%"
+                    : m.Groups["prop"].Success
                     ? await ResolveQueryAsync(m, variables)
                     : ResolveVariable(m, variables, _unresolved));
                 last = m.Index + m.Length;
@@ -88,7 +93,7 @@ namespace NordvikManager.Application.Services.Actions
                 return raw;
 
             return _tokenPattern.Replace(raw, m =>
-                m.Groups["prop"].Success ? m.Value : ResolveVariable(m, variables, null));
+                m.Groups["escaped"].Success ? "%" : m.Groups["prop"].Success ? m.Value : ResolveVariable(m, variables, null));
         }
 
         private static string ResolveVariable(Match m, Dictionary<string, object> variables, List<string>? unresolved)
