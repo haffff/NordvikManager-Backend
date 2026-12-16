@@ -47,7 +47,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public IReadOnlyList<string> Keywords => new[] { "new map", "scene", "background", "landscape", "battlemap", "show map", "switch map", "change map", "grid", "delete map" };
         public string Category => "Map";
         public string Description => "Creates a map (from an image, as its background, if you like), changes its name, size or grid, deletes it, " +
-            "or shows it to everyone in a battle map view.";
+            "or shows it to everyone in a battle map view. It runs as the game itself: put Require Permission before a Delete players can start.";
         public string? Summary => "{Operation} map[ {Name}][ {MapId}][ from {ImageId}][ → {Output}]";
         public Type DataType => typeof(MapStepData);
 
@@ -114,7 +114,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public IReadOnlyList<string> Keywords => new[] { "battlemap", "view", "battle map panel", "rename view" };
         public string Category => "Map";
         public string Description => "Creates, renames or deletes a battle map view: a Battlemap panel in layouts, showing one map at a time. " +
-            "Switch the map it shows with the Map step's Show.";
+            "Switch the map it shows with the Map step's Show. It runs as the game itself: put Require Permission before a Delete players can start.";
         public string? Summary => "{Operation} battle map view[ {Name}][ {BattleMapId}][ → {Output}]";
         public Type DataType => typeof(BattleMapViewStepData);
 
