@@ -25,6 +25,27 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public static readonly IReadOnlyList<StepAlias> All = new[]
         {
             Alias("ChangeMap", "Map", ("Operation", "Show")),
+            Alias("AddElement", "Element", ("Operation", "Add")),
+            Alias("UpdateElement", "Element", ("Operation", "Update")) with { Rename = Renames(("Angle", "Rotation")) },
+            Alias("MoveElement", "Element", ("Operation", "Move")),
+            Alias("DeleteElement", "Element", ("Operation", "Delete")),
+            Alias("CreateCard", "Card", ("Operation", "Create")),
+            Alias("DeleteCard", "Card", ("Operation", "Delete")),
+            Alias("AddToTurnOrder", "TurnOrder", ("Operation", "Add")),
+            Alias("RemoveFromTurnOrder", "TurnOrder", ("Operation", "Remove")),
+            Alias("SetInitiative", "TurnOrder", ("Operation", "Initiative")),
+            Alias("NextTurn", "TurnOrder", ("Operation", "Next")),
+            Alias("PreviousTurn", "TurnOrder", ("Operation", "Previous")),
+            Alias("SortTurnOrder", "TurnOrder", ("Operation", "Sort")),
+            Alias("ResetTurnOrder", "TurnOrder", ("Operation", "Reset")),
+            Alias("GetTurnOrder", "TurnOrder", ("Operation", "Get")) with { Rename = Renames(("Output", "Result")) },
+            Alias("PlayPlaylist", "Playlist", ("Operation", "Play")),
+            Alias("PausePlaylist", "Playlist", ("Operation", "Pause")),
+            Alias("StopPlaylist", "Playlist", ("Operation", "Stop")),
+            Alias("SetResource", "Material", ("Operation", "Save")),
+            Alias("UpdateResource", "Material", ("Operation", "Update")),
+            Alias("ReadResource", "Material", ("Operation", "Read")),
+            Alias("DeleteResource", "Material", ("Operation", "Delete")),
         };
 
         private static readonly Dictionary<string, StepAlias> ByOld = All.ToDictionary(a => a.Old, StringComparer.Ordinal);
@@ -115,5 +136,8 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 
         private static StepAlias Alias(string old, string @new, params (string Field, string Value)[] set) =>
             new(old, @new, set.ToDictionary(x => x.Field, x => x.Value), new Dictionary<string, string>());
+
+        private static IReadOnlyDictionary<string, string> Renames(params (string From, string To)[] renames) =>
+            renames.ToDictionary(x => x.From, x => x.To);
     }
 }

@@ -119,7 +119,7 @@ namespace NordvikManager.Services.Agents.Tools
 
             if (created.Count > 0)
             {
-                // Open panels of this tree reload it for entries they don't know (as the Create Card step does).
+                // Open panels of this tree reload it for entries they don't know (as the Card step does).
                 var entries = JArray.FromObject(created, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
                 {
                     ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver(),

@@ -12,6 +12,11 @@ namespace NordvikManager.Models
         public string? ConditionField { get; set; }
         /// <summary>Required value of <see cref="ConditionField"/> for this argument to be shown.</summary>
         public string? ConditionValue { get; set; }
+        /// <summary>
+        /// Every condition (ShowIf) for this argument to be shown, all of which must hold;
+        /// <see cref="ConditionField"/> / <see cref="ConditionValue"/> are the first, for older editors.
+        /// </summary>
+        public ArgumentCondition[]? Conditions { get; set; }
         /// <summary>True when the argument's value is the name of a variable the step creates.</summary>
         public bool IsOutput { get; set; }
         /// <summary>True when %tokens% in this argument are NOT filled in before the step runs.</summary>
@@ -22,6 +27,13 @@ namespace NordvikManager.Models
         public string[]? Options { get; set; }
         /// <summary>For an output argument: what the variable it names holds.</summary>
         public OutputShape? Output { get; set; }
+    }
+
+    /// <summary>One ShowIf condition: the field's name is a value, as keys are lower-cased on the way to players.</summary>
+    public class ArgumentCondition
+    {
+        public string Field { get; set; }
+        public string Value { get; set; }
     }
 
     /// <summary>What an output variable holds; see <see cref="VariableOutputAttribute"/>.</summary>

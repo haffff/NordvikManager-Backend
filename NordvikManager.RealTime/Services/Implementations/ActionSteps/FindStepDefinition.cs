@@ -67,7 +67,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         }
 
         // Near (with Radius or Shape) makes an area; a line or cone also needs Toward. The same
-        // arguments as the markers' (ShowMarker, AddElement, RequestPoint).
+        // arguments as the markers' (ShowMarker, Element Add, RequestPoint).
         private static void SetArea(FindCommand command, FindStepData data)
         {
             if (!string.IsNullOrWhiteSpace(data.Shape))
