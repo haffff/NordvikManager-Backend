@@ -20,6 +20,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Where, in map pixels: the token's top-left corner, e.g. %position.y%.")]
         public string? Y { get; set; }
 
+        [UIType("mapid")]
         [Description("The map. Empty: the map the player is looking at.")]
         public string? MapId { get; set; }
 

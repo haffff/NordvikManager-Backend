@@ -57,12 +57,28 @@ namespace NordvikManager.Models
         public StepAliasResponse[] Aliases { get; set; } = System.Array.Empty<StepAliasResponse>();
     }
 
-    /// <summary>An old step type: run as <see cref="New"/>, with the fields in <see cref="Set"/> set and those in <see cref="Rename"/> renamed.</summary>
+    /// <summary>
+    /// An old step type: run as <see cref="New"/>, with the fields in <see cref="Set"/> set and those in
+    /// <see cref="Rename"/> renamed. Field names are values, never keys: the players' WebRTC client
+    /// lower-cases the first letter of every key in an answer, which would turn "Operation" into "operation".
+    /// </summary>
     public class StepAliasResponse
     {
         public string Old { get; set; }
         public string New { get; set; }
-        public Dictionary<string, string> Set { get; set; }
-        public Dictionary<string, string> Rename { get; set; }
+        public StepAliasField[] Set { get; set; } = System.Array.Empty<StepAliasField>();
+        public StepAliasRename[] Rename { get; set; } = System.Array.Empty<StepAliasRename>();
+    }
+
+    public class StepAliasField
+    {
+        public string Field { get; set; }
+        public string Value { get; set; }
+    }
+
+    public class StepAliasRename
+    {
+        public string From { get; set; }
+        public string To { get; set; }
     }
 }

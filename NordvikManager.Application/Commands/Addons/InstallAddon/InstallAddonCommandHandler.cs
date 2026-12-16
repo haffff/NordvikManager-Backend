@@ -66,6 +66,14 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
 
             gameEventLogger.Info("AddonInstall", $"Installing addon for game '{game.Name}' (ID: {game.Id}) by player '{request.Player.Name}' (ID: {request.Player.Id}).");
             
+            // A built-in addon (e.g. basics) by key: the server's own copy, which isn't in the registry.
+            if (request.AddonFile == null && builtInAddons.GetAll().FirstOrDefault(b => b.Key == request.AddonSourceKey) is { } builtInCopy)
+            {
+                request.AddonFile = builtInCopy.Data;
+                request.AddonFileName ??= builtInCopy.FileName;
+                gameEventLogger.Info("AddonInstall", $"[trace] '{request.AddonSourceKey}' is built in: using the server's copy (v{builtInCopy.Version})");
+            }
+
             if (request.AddonFile == null)
             {
                 gameEventLogger.Info("AddonInstall", $"[trace] downloading '{request.AddonSourceKey}'…");

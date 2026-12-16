@@ -101,8 +101,8 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         {
             Old = a.Old,
             New = a.New,
-            Set = a.Set.ToDictionary(x => x.Key, x => x.Value),
-            Rename = a.Rename.ToDictionary(x => x.Key, x => x.Value),
+            Set = a.Set.Select(x => new StepAliasField { Field = x.Key, Value = x.Value }).ToArray(),
+            Rename = a.Rename.Select(x => new StepAliasRename { From = x.Key, To = x.Value }).ToArray(),
         }).ToArray();
 
         private const string WebSocketsTypeKey = NordvikManager.WebSockets.Core.WebSocketCommandNames.StepTypeKey;

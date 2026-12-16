@@ -11,6 +11,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? Operation { get; set; }
 
         [ShowIf("Operation", "Update|Delete|Show")]
+        [UIType("mapid")]
         [Description("GUID of the map, e.g. %mapId% (right-click menus of the Maps panel). Update: leave empty for the map the player looks at.")]
         public string? MapId { get; set; }
 
@@ -48,6 +49,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? Folder { get; set; }
 
         [ShowIf("Operation", "Show")]
+        [UIType("battlemapid")]
         [Description("GUID of the battle map view to switch. Leave empty for the view the player is looking at (or the game's first one).")]
         public string? BattleMapId { get; set; }
 
@@ -65,6 +67,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? Operation { get; set; }
 
         [ShowIf("Operation", "Rename|Delete")]
+        [UIType("battlemapid")]
         [Description("GUID of the view, e.g. %battleMapId% (View → Battle Maps right-click menu). Rename: leave empty for the view the player is looking at.")]
         public string? BattleMapId { get; set; }
 
@@ -73,6 +76,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         public string? Name { get; set; }
 
         [ShowIf("Operation", "Create")]
+        [UIType("mapid")]
         [Description("GUID of the map the view shows first. Leave empty for the map the player looks at.")]
         public string? MapId { get; set; }
 

@@ -44,6 +44,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Layer number (default: the map layer, under tokens).")]
         public string? Layer { get; set; }
 
+        [UIType("mapid")]
         [Description("The map to add it to. Empty: the map the player is looking at.")]
         public string? MapId { get; set; }
 

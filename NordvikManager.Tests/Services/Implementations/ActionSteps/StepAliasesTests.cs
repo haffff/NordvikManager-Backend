@@ -112,7 +112,19 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal(StepAliases.All.Count, described.Length);
             var changeMap = Assert.Single(described, d => d.Old == "ChangeMap");
             Assert.Equal("Map", changeMap.New);
-            Assert.Equal("Show", changeMap.Set["Operation"]);
+            var set = Assert.Single(changeMap.Set);
+            Assert.Equal(("Operation", "Show"), (set.Field, set.Value));
+        }
+
+        // The players' WebRTC client lower-cases the first letter of every key in an answer: a
+        // field name sent as a key ("Operation": "Show") reached the editor as "operation".
+        [Fact]
+        public void TheCatalogue_SendsFieldNamesAsValues_NotKeys()
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(StepAliases.Describe(), NordvikManager.Api.ApiJson.Options);
+
+            Assert.Contains("\"field\":\"Operation\"", json);
+            Assert.DoesNotContain("\"Operation\":", json);
         }
     }
 }

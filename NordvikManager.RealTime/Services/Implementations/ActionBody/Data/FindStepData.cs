@@ -18,6 +18,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Only those that have a property with this name (cards, maps, tokens, elements), e.g. 'hostile'.")]
         public string? Property { get; set; }
 
+        [UIType("mapid")]
         [Description("Tokens and elements: the map to look on. Empty: the map the player is looking at.")]
         public string? MapId { get; set; }
 

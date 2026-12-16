@@ -8,10 +8,11 @@
     {
       "id": "b4a51c00-0000-4000-8000-000000000201",
       "Data": {
-        "Label": "A map with the image as its background, named after it",
+        "Label": "A map with the image as its background, named after it; no grid (a landscape needs none, and a battle map image's own grid rarely matches the default one)",
         "Operation": "Create",
         "Name": "%resourceName%",
         "ImageId": "%resourceId%",
+        "GridVisible": "false",
         "Output": "newMap"
       },
       "Type": "Map"

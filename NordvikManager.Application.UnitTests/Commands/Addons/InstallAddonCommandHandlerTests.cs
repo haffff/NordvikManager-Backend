@@ -145,6 +145,25 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             RepositoryService.Verify(r => r.GetAddonByKey("dnd5e"), Times.Once);
         }
 
+        [Fact]
+        public async Task Handle_BuiltInKey_InstallsTheServersCopyWithoutTheRegistry()
+        {
+            var game = BuildGame();
+            BuiltIns.Setup(b => b.GetAll()).Returns(new[]
+            {
+                new BuiltInAddon("basics", "Basics", null, "0.1.5", "basics.zip",
+                    BuildAddonZip("{\"name\":\"Basics\",\"key\":\"basics\",\"version\":\"0.1.5\"}")),
+            });
+            var cmd = new InstallAddonCommand { GameID = game.Id, Player = Player(), AddonSourceKey = "basics" };
+
+            var (response, result) = await Handler().Handle(cmd, CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+            Assert.Equal("basics", result.AddonKey);
+            Assert.Equal("0.1.5", result.AddonVersion);
+            RepositoryService.Verify(r => r.GetAddonByKey(It.IsAny<string>()), Times.Never);
+        }
+
         // ---- Already-installed guard ----
         // Regression coverage: installing an addon that's already present for this game (e.g.
         // it arrived as another addon's dependency, then got selected directly too) used to
