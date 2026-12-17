@@ -26,6 +26,12 @@ namespace NordvikManager.Domain.Entities.BattleMap
         /// <summary>The layout this player gets on joining, in place of the game's default; null = the default.
         /// Not a foreign key: a removed layout leaves it pointing nowhere, which reads as the default.</summary>
         public Guid? LayoutId { get; set; }
+        /// <summary>
+        /// The action prefixes (an addon's; "" for the game's own actions) whose deletes this player
+        /// said not to confirm again, as a JSON list of strings; null = none. Set only by their own
+        /// answer and their own settings (the skip_delete_confirm commands), never by a step.
+        /// </summary>
+        public string? SkipDeleteConfirmFor { get; set; }
         public List<ResourceModel> Resources { get; set; }
         public GameModel Game { get; set; }
     }

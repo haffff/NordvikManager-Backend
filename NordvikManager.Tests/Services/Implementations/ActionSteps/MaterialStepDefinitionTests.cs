@@ -25,7 +25,11 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 
         private async Task<Dictionary<string, object>> Run(object data)
         {
-            var variables = new Dictionary<string, object>();
+            // A run whose deletes were confirmed (DeleteConfirmation has its own tests).
+            var variables = new Dictionary<string, object>
+            {
+                [DeleteConfirmation.Key] = new DeleteConfirmation.Run(null, "test", "steps") { Confirmed = true },
+            };
             await _step.Execute(_mediator.Object, variables, TestLobby.Create(), new ActionStep { Type = "Material", Data = JObject.FromObject(data) });
             return variables;
         }

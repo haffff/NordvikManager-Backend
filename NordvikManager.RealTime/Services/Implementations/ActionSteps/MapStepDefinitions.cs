@@ -77,8 +77,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     break;
                 }
                 case "Delete":
-                    await maps.DeleteAsync(call, ElementStepHelper.ParseGuid(Step, "MapId", data.MapId));
+                {
+                    var deleted = ElementStepHelper.ParseGuid(Step, "MapId", data.MapId);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a map, with everything on it");
+                    await maps.DeleteAsync(call, deleted);
                     break;
+                }
                 default: // Show
                 {
                     var mapId = ElementStepHelper.ParseGuid(Step, "MapId", data.MapId);
@@ -143,8 +147,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     break;
                 }
                 default: // Delete
-                    await maps.DeleteViewAsync(call, ElementStepHelper.ParseGuid(Step, "BattleMapId", data.BattleMapId));
+                {
+                    var viewId = ElementStepHelper.ParseGuid(Step, "BattleMapId", data.BattleMapId);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a battle map view");
+                    await maps.DeleteViewAsync(call, viewId);
                     break;
+                }
             }
         }
     }

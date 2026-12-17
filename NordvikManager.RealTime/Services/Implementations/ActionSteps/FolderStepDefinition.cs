@@ -58,8 +58,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                         string.IsNullOrWhiteSpace(data.MoveTo) ? "/" : data.MoveTo);
                     break;
                 default: // Delete
-                    await folders.DeleteAsync(call, entryType, Required("Path", data.Path));
+                {
+                    var path = Required("Path", data.Path);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, $"the folder '{path}'");
+                    await folders.DeleteAsync(call, entryType, path);
                     break;
+                }
             }
         }
 

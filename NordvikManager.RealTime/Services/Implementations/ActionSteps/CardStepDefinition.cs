@@ -34,7 +34,9 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 
             if (operation == "Delete")
             {
-                await cards.DeleteAsync(call, ElementStepHelper.ParseGuid(Step, "CardId", data.CardId!));
+                var cardId = ElementStepHelper.ParseGuid(Step, "CardId", data.CardId!);
+                await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a card");
+                await cards.DeleteAsync(call, cardId);
                 return;
             }
 

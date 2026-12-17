@@ -91,8 +91,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     break;
                 }
                 default: // Delete
-                    await elements.DeleteAsync(call, ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId!));
+                {
+                    var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId!);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "an element on the map");
+                    await elements.DeleteAsync(call, elementId);
                     break;
+                }
             }
         }
 

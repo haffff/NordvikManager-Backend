@@ -90,6 +90,9 @@
         public const string SettingsGame = "settings_game";
         public const string SettingsMap = "settings_map";
         public const string SettingsPlayer = "settings_player";
+        /// <summary>Your own "don't ask again" answers to an action's delete question, in this game (DeleteConfirmHandler).</summary>
+        public const string DeleteConfirmList = "delete_confirm_list";
+        public const string DeleteConfirmForget = "delete_confirm_forget";
 
         //Tree
         public const string TreeUpdate = "tree_update";

@@ -93,6 +93,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     break;
                 }
                 default: // Delete
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a material");
                     await mediator.Send(new RemoveResourceCommand
                     {
                         GameId = gameLobby.GameId,

@@ -249,7 +249,12 @@ namespace NordvikManager.Services.Implementations
 
             return result;
         }
-        public async Task ExecActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables = null, IMediator mediator = null, ActionTrace trace = null)
+        // startedBy: the player who started this action themselves (execute_action); null for hooks,
+        // actions called by others and the server's own runs.
+        public Task ExecActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables = null, IMediator mediator = null, ActionTrace trace = null)
+            => RunActionAsync(action, hookArg, sharedVariables, mediator, trace, startedBy: null);
+
+        private async Task RunActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables, IMediator mediator, ActionTrace trace, PlayerDTO startedBy)
         {
             var outerCascade = CurrentCascade.Value ?? ActionCascade.Start();
             var cascade = outerCascade.TryEnter();
@@ -304,6 +309,9 @@ namespace NordvikManager.Services.Implementations
                     ? callerRun as ActionRunContext
                     : null;
                 variables[ActionRunContext.Key] = new ActionRunContext(action.Id ?? Guid.Empty, action.Name, caller);
+                // Who confirms its deletes: the caller's run when it was called, else this one's
+                // starter (a GM for a hook or the server's own run).
+                variables[DeleteConfirmation.Key] = DeleteConfirmation.For(sharedVariables, startedBy, action.Prefix, action.Name);
 
                 if (variables.TryGetValue("Player", out var pObj) && pObj is PlayerDTO pd)
                 {
@@ -446,7 +454,8 @@ namespace NordvikManager.Services.Implementations
                 return;
             }
 
-            await ExecActionAsync(foundActionDto, hookArg, sharedVariables, mediator, trace);
+            // Only GameLobby's execute_action gets here with CommandHookArgs and a player: one who started it.
+            await RunActionAsync(foundActionDto, hookArg, sharedVariables, mediator, trace, startedBy: (hookArg as HookArgs.CommandHookArgs)?.Player);
         }
 
         private static async Task<bool> MayRunAsync(IMediator mediator, ActionDto action, PlayerDTO player) =>

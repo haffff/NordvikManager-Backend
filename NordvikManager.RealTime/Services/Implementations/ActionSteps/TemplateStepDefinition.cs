@@ -60,8 +60,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     });
                     break;
                 case "Delete":
-                    await templates.DeleteAsync(call, ElementStepHelper.ParseGuid(Step, "TemplateId", data.TemplateId!));
+                {
+                    var templateId = ElementStepHelper.ParseGuid(Step, "TemplateId", data.TemplateId!);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a card template");
+                    await templates.DeleteAsync(call, templateId);
                     break;
+                }
                 default: // Apply
                     await templates.ApplyAsync(call, ElementStepHelper.ParseGuid(Step, "CardId", data.CardId!),
                         StepOperation.Guid(Step, "TemplateId", data.TemplateId));

@@ -56,8 +56,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                         await layouts.SetDefaultAsync(call, ElementStepHelper.ParseGuid(Step, "LayoutId", data.LayoutId!));
                     break;
                 default: // Delete
-                    await layouts.DeleteAsync(call, ElementStepHelper.ParseGuid(Step, "LayoutId", data.LayoutId!));
+                {
+                    var layoutId = ElementStepHelper.ParseGuid(Step, "LayoutId", data.LayoutId!);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "a layout");
+                    await layouts.DeleteAsync(call, layoutId);
                     break;
+                }
             }
         }
 
