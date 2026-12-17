@@ -135,6 +135,79 @@ namespace NordvikManager.Tests.Services.Implementations
             Assert.Empty(_service.InputHandler);
         }
 
+        // Execute Action as the last step: stopped while the sub-action runs, the caller has no
+        // step left to notice it at, and must still end as stopped, telling the starter.
+        [Fact]
+        public async Task Kill_DuringALastStepSubAction_TellsTheStarter()
+        {
+            AddAction("inner", Step("q1", "RequestUserInput", new { UserName = "GM", Message = "Sure?", Output = "a", Timeout = "00:05:00" }));
+            AddAction("outer", Step("x1", "ExecuteAction", new { Value = "t/inner" }));
+
+            var run = Start("outer");
+            await WaitFor("request_input");
+            var outer = _service.RunningActions.Values.Single(e => e.ActionName == "outer");
+            outer.Kill();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(ActionRunState.Killed, outer.State);
+            var ended = Assert.Single(Sent("action_ended"));
+            Assert.Equal("stopped", ended.Data["outcome"]?.ToString());
+        }
+
+        // The running list shows a sub-action under its caller, and the GM's Stop on it stops
+        // the whole run (RootOf): the player who started it is told.
+        [Fact]
+        public async Task SubAction_RecordsItsCaller_AndStoppingTheRootTellsTheStarter()
+        {
+            AddAction("inner", Step("q1", "RequestUserInput", new { UserName = "GM", Message = "Sure?", Output = "a", Timeout = "00:05:00" }));
+            AddAction("outer", Step("x1", "ExecuteAction", new { Value = "t/inner" }), Step("s2", "Log", new { Message = "after" }));
+
+            var run = Start("outer");
+            await WaitFor("request_input");
+            var outer = _service.RunningActions.Values.Single(e => e.ActionName == "outer");
+            var inner = _service.RunningActions.Values.Single(e => e.ActionName == "inner");
+            Assert.Equal(outer.RunId, inner.ParentRunId);
+            Assert.Null(outer.ParentRunId);
+            Assert.Equal(_player.Id, outer.StartedById);
+            Assert.Equal(_player.Name, outer.StartedByName);
+            Assert.Null(inner.StartedById); // told once, through its caller
+
+            var root = ActionRunEntry.RootOf(_service.RunningActions, inner);
+            Assert.Same(outer, root);
+            root.Kill();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(ActionRunState.Killed, inner.State);
+            Assert.Equal("stopped", Assert.Single(Sent("action_ended")).Data["outcome"]?.ToString());
+        }
+
+        [Fact]
+        public void RootOf_StopsAtAFinishedCaller()
+        {
+            var caller = new ActionRunEntry { ActionName = "caller" };
+            var sub = new ActionRunEntry { ActionName = "sub", ParentRunId = caller.RunId };
+            var runs = new Dictionary<Guid, ActionRunEntry> { [caller.RunId] = caller, [sub.RunId] = sub };
+
+            Assert.Same(caller, ActionRunEntry.RootOf(runs, sub));
+            caller.SetCompleted();
+            Assert.Same(sub, ActionRunEntry.RootOf(runs, sub));
+            runs.Remove(caller.RunId);
+            Assert.Same(sub, ActionRunEntry.RootOf(runs, sub));
+        }
+
+        // A chat command is typed by a player: they started it, and are told when it doesn't finish.
+        [Fact]
+        public async Task ChatCommandRun_TellsThePlayerWhoTypedIt_WhenItFails()
+        {
+            AddAction("bad", Step("f1", "RunScript", new { Script = "throw new Error('x');" }));
+
+            await _service.ExecActionAsync(_actions[^1], new ChatCommandHookArgs { Player = _player, ChatCommand = "bad", ChatText = "/bad" });
+
+            var ended = Assert.Single(Sent("action_ended"));
+            Assert.Equal("failed", ended.Data["outcome"]?.ToString());
+            Assert.Equal(_player.Id, ended.PlayerId);
+        }
+
         // A step's own time limit (a web request) isn't the GM stopping the action: it's a failure,
         // in the event log, and the player is pointed there.
         [Fact]

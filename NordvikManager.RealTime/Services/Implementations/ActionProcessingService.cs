@@ -252,11 +252,14 @@ namespace NordvikManager.Services.Implementations
 
             return result;
         }
+        // A chat command is typed by a player: that player started the run, and is told if it
+        // doesn't finish. Other hooks have nobody who started them.
         public Task ExecActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables = null, IMediator mediator = null, ActionTrace trace = null)
-            => RunActionAsync(action, hookArg, sharedVariables, mediator, trace, startedBy: null);
+            => RunActionAsync(action, hookArg, sharedVariables, mediator, trace,
+                startedBy: CurrentRun.Value == null ? (hookArg as HookArgs.ChatCommandHookArgs)?.Player : null);
 
-        // startedBy: the player who started this action themselves (execute_action), told if it
-        // doesn't finish; null for hooks, sub-actions and the server's own runs.
+        // startedBy: the player who started this action themselves (execute_action, a chat
+        // command), told if it doesn't finish; null for other hooks, sub-actions and the server's own runs.
         private async Task RunActionAsync(ActionDto action, HookArgs.HookArgs hookArg, Dictionary<string, object> sharedVariables, IMediator mediator, ActionTrace trace, PlayerDTO startedBy)
         {
             var outerCascade = CurrentCascade.Value ?? ActionCascade.Start();
@@ -280,12 +283,19 @@ namespace NordvikManager.Services.Implementations
             var dbContext = scope.ServiceProvider.GetRequiredService<IDbContext>();
             mediator ??= scope.ServiceProvider.GetRequiredService<IMediator>();
 
-            var entry = new ActionRunEntry { ActionName = action.Name, Trace = trace };
-            RunningActions[entry.RunId] = entry;
-
             // A sub-action (If/ForEach/ExecuteAction) runs inside its caller's step; remember the
             // caller so a failure here can be reported on that step.
             var parentRun = CurrentRun.Value;
+            var entry = new ActionRunEntry
+            {
+                ActionName = action.Name,
+                Trace = trace,
+                ParentRunId = parentRun?.RunId,
+                StartedById = startedBy?.Id,
+                StartedByName = startedBy?.Name,
+            };
+            RunningActions[entry.RunId] = entry;
+
             // Stopping the caller stops this one too (and the question it may be waiting on).
             if (parentRun != null)
                 entry.StopWith(parentRun.CancellationToken);
@@ -339,6 +349,9 @@ namespace NordvikManager.Services.Implementations
                 try
                 {
                     await RunStepsAsync(run, steps, variables, pathPrefix: "");
+                    // Stopped during the last step (one that doesn't watch for it, or a
+                    // sub-action that ended because of it): it was stopped, not finished.
+                    entry.CancellationToken.ThrowIfCancellationRequested();
                 }
                 finally
                 {

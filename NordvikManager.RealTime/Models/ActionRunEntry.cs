@@ -20,6 +20,11 @@ namespace NordvikManager.Models
         public Guid RunId { get; init; } = Guid.NewGuid();
         public string ActionName { get; init; }
         public DateTime StartedAt { get; init; } = DateTime.UtcNow;
+        /// <summary>The run that started this one (a sub-action of Execute Action, If, For Each); null for a run of its own.</summary>
+        public Guid? ParentRunId { get; init; }
+        /// <summary>The player who started this run themselves (execute_action, a chat command); null for hooks and the server's runs.</summary>
+        public Guid? StartedById { get; init; }
+        public string StartedByName { get; init; }
         public DateTime? FinishedAt { get; private set; }
         public ActionRunState State { get; private set; } = ActionRunState.Running;
         public string CurrentStep { get; private set; }
@@ -94,6 +99,19 @@ namespace NordvikManager.Models
             CurrentStep = null;
             WaitingOnToken = null;
             _cts.Cancel();
+        }
+
+        /// <summary>
+        /// The run this one is part of: its caller's caller's ... first run still going. Stopping
+        /// that one stops this one too, and tells whoever started it.
+        /// </summary>
+        public static ActionRunEntry RootOf(IReadOnlyDictionary<Guid, ActionRunEntry> runs, ActionRunEntry entry)
+        {
+            var seen = new HashSet<Guid> { entry.RunId };
+            while (entry.ParentRunId is Guid parentId && seen.Add(parentId)
+                   && runs.TryGetValue(parentId, out var parent) && !parent.IsFinished)
+                entry = parent;
+            return entry;
         }
 
         private bool IsFinished => State is ActionRunState.Completed or ActionRunState.Faulted or ActionRunState.Killed;
