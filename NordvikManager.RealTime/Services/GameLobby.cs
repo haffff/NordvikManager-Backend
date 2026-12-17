@@ -632,6 +632,16 @@ namespace NordvikManager.Services.Implementations
                 // A debug pause is the GM's to continue or stop; players answer their own requests.
                 if (ActionProcessingService.IsDebugToken(parsedMsg.InputToken.Value) && !await CanEditGameAsync(player, cmdMediator))
                     return true;
+                // A question to one player is theirs to answer (or a game editor's), whoever
+                // else learns its token.
+                if (ActionProcessingService.InputHandler.TryGetValue(parsedMsg.InputToken.Value, out var asked)
+                    && asked is ActionSteps.PlayerAnswer { AskedPlayerId: { } askedId }
+                    && askedId != player.Id
+                    && !await CanEditGameAsync(player, cmdMediator))
+                    return true;
+                // Who answered is the server's to say (PlayerRequest closes the asked player's
+                // copy when someone else did).
+                parsedMsg.PlayerId = player.Id;
                 if (ActionProcessingService.InputHandler.TryRemove(parsedMsg.InputToken.Value, out var tcs))
                     tcs.TrySetResult(parsedMsg);
                 return true;

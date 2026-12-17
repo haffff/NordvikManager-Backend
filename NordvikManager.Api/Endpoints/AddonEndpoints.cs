@@ -140,6 +140,8 @@ namespace NordvikManager.Api.Endpoints
                 {
                     x.RunId,
                     x.ActionName,
+                    x.ParentRunId,
+                    StartedBy = x.StartedByName,
                     x.StartedAt,
                     x.FinishedAt,
                     State = x.State.ToString(),
@@ -195,14 +197,22 @@ namespace NordvikManager.Api.Endpoints
             if (lobby == null)
                 return ApiResult.NotFound("Game lobby not found.");
 
-            if (!lobby.ActionProcessingService.RunningActions.TryGetValue(runId, out var entry))
+            var running = lobby.ActionProcessingService.RunningActions;
+            if (!running.TryGetValue(runId, out var entry))
                 return ApiResult.NotFound(new { error = "No running action found with that runId." });
+
+            // A sub-action is part of the action that called it: stopping it alone would let the
+            // caller go on as if it had finished. Stop the whole run from its first action down
+            // (stopping a run stops its sub-actions), so whoever started it is told.
+            entry = ActionRunEntry.RootOf(running, entry);
 
             if (entry.State is ActionRunState.Completed or ActionRunState.Faulted or ActionRunState.Killed)
                 return ApiResult.Conflict(new { error = $"Action already in terminal state: {entry.State}." });
 
             entry.Kill();
-            return ApiResult.Ok(new { killed = runId, action = entry.ActionName });
+            lobby.EventLog?.Log("Info", "Action", $"Action '{entry.ActionName}' was stopped by {player.Player.Name}.",
+                player.Player.Name, details: new { actionName = entry.ActionName, runId = entry.RunId });
+            return ApiResult.Ok(new { killed = entry.RunId, action = entry.ActionName });
         }
 
         // =========================================================================

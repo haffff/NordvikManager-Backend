@@ -152,6 +152,10 @@
         public const string CmdActionTrace = "action_trace";
         public const string CmdDebugActionResponse = "debug_action_response";
         public const string CmdInputValue = "input_value";
+        /// <summary>To a player: a question an action asked them (by input token) is taken back; data { reason }: timeout or stopped.</summary>
+        public const string CmdRequestClosed = "request_closed";
+        /// <summary>To the player who started an action: it didn't run or didn't finish; data { action, outcome, message }.</summary>
+        public const string CmdActionEnded = "action_ended";
 
         // Passthrough preview commands
         public const string CmdPreviewStart = "preview_start";
