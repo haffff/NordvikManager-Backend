@@ -65,7 +65,10 @@ namespace NordvikManager.Application.UnitTests.Commands.TreeEntry
                 .Handle(new GetTreeEntriesCommand { GameId = game.Id, PlayerId = PlayerId, EntityType = "CardModel" }, CancellationToken.None);
 
             Assert.Equal(2, result.Count);
-            AssertOnlyCardTreeLoaded();
+            Assert.All(result, e => Assert.Equal("CardModel", e.EntryType));
+            // Read without tracking: an action runs several steps in one scope while the lobby
+            // changes the tree in another, so a tracked copy would be stale on the next read.
+            Assert.Empty(Db.ChangeTracker.Entries<TreeEntryModel>().Where(e => e.Entity.EntryType != "CardModel"));
         }
 
         [Fact]

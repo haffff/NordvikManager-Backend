@@ -54,6 +54,9 @@ namespace NordvikManager
             services.AddSingleton<ICardService, CardService>();
             services.AddSingleton<IPropertyService, PropertyService>();
             services.AddSingleton<ITurnOrderService, TurnOrderService>();
+            services.AddSingleton<IFolderService, FolderService>();
+            services.AddSingleton<ITemplateService, TemplateService>();
+            services.AddSingleton<ILayoutService, LayoutService>();
         }
     }
 }

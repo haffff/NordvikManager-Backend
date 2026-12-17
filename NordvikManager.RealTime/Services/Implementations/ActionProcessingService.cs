@@ -327,6 +327,9 @@ namespace NordvikManager.Services.Implementations
                     ? callerRun as ActionRunContext
                     : null;
                 variables[ActionRunContext.Key] = new ActionRunContext(action.Id ?? Guid.Empty, action.Name, caller);
+                // Who confirms its deletes: the caller's run when it was called, else this one's
+                // starter (a GM for a hook or the server's own run).
+                variables[DeleteConfirmation.Key] = DeleteConfirmation.For(sharedVariables, startedBy, action.Prefix, action.Name);
 
                 if (variables.TryGetValue("Player", out var pObj) && pObj is PlayerDTO pd)
                 {

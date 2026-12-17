@@ -26,20 +26,21 @@ using Xunit;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Covers the new CreateCard step, added so an action can spawn a new card (e.g.
+    // Covers the Card step's Create (the old CreateCard), added so an action can spawn a new card (e.g.
     // "Create Item Card from SRD") and learn its id in the same run, so follow-up
     // SetProperty steps can target it.
-    public class CreateCardStepDefinitionTests
+    public class CardStepDefinitionTests
     {
         private readonly Mock<IMediator> _mediator = new();
-        private readonly CreateCardStepDefinition _step = new(new CardService());
+        private readonly CardStepDefinition _step = new(new CardService());
 
         private static ActionStep MakeStep(string name, string templateId, string owner = null, string output = "newCardId") =>
             new ActionStep
             {
-                Type = "CreateCard",
+                Type = "Card",
                 Data = JObject.FromObject(new
                 {
+                    Operation = "Create",
                     Name = name,
                     TemplateId = templateId,
                     Owner = owner,
@@ -212,7 +213,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         }
 
         // ── Folder ───────────────────────────────────────────────────────────────
-        // CreateCard's Folder puts the card's entry into that folder of the Cards (or
+        // Create's Folder puts the card's entry into that folder of the Cards (or
         // Templates) tree, made if missing, so an addon can keep what it creates together.
 
         private void FolderResolvesTo(Guid? folderId, List<TreeEntryDto> created, Action<EnsureFolderPathCommand> seen = null) =>

@@ -56,6 +56,7 @@ namespace NordvikManager.Application.Mapping
         [MapperIgnoreTarget(nameof(PlayerModel.AgentOwnerPlayerId))]
         // Set only by layout_assign (AssignLayoutCommand).
         [MapperIgnoreTarget(nameof(PlayerModel.LayoutId))]
+        [MapperIgnoreTarget(nameof(PlayerModel.SkipDeleteConfirmFor))]
         private partial PlayerModel ToModel(PlayerDTO source);
 
         [MapperIgnoreTarget(nameof(PlayerDTO.IsOwner))]

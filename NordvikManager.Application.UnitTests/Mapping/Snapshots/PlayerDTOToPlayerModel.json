@@ -10,6 +10,7 @@
     "LayoutId": null,
     "Name": "text2",
     "Resources": null,
+    "SkipDeleteConfirmFor": null,
     "System": true,
     "User": null
   },
@@ -24,6 +25,7 @@
     "LayoutId": null,
     "Name": "text2",
     "Resources": null,
+    "SkipDeleteConfirmFor": null,
     "System": true,
     "User": null
   },
@@ -38,6 +40,7 @@
     "LayoutId": null,
     "Name": null,
     "Resources": null,
+    "SkipDeleteConfirmFor": null,
     "System": false,
     "User": null
   }

@@ -10,29 +10,6 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Implementations.ActionSteps
 {
-    public class DeleteCardStepDefinition : IActionStepDefinition
-    {
-        private readonly ICardService cards;
-
-        public DeleteCardStepDefinition(ICardService cards) => this.cards = cards;
-
-        public string Name => "Delete Card";
-        public string Value => "DeleteCard";
-        public IReadOnlyList<string> Keywords => new[] { "remove card" };
-        public string Category => "Data";
-        public string Description => "Permanently deletes a card and its properties.";
-        public string? Summary => "Delete card {CardId}";
-        public Type DataType => typeof(DeleteCardStepData);
-
-        public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
-        {
-            var stepData = step.Data.ToObject<DeleteCardStepData>();
-            var cardId = ElementStepHelper.ParseGuid("DeleteCard", "CardId", stepData.CardId);
-
-            await cards.DeleteAsync(GameCall.AsSystem(mediator, gameLobby), cardId);
-        }
-    }
-
     public class DeletePropertyStepDefinition : IActionStepDefinition
     {
         private readonly IPropertyService properties;

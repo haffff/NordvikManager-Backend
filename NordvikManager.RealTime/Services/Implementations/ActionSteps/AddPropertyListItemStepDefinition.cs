@@ -33,7 +33,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 
             // Dispatched directly (not via gameLobby.HandleCommand) so the new row's
             // generated id is available synchronously for Output — mirrors
-            // CreateCardStepDefinition, which needs the same thing for its own Output.
+            // CardStepDefinition, which needs the same thing for its own Output.
             var (_, dto) = await mediator.Send(new AddPropertyListItemCommand
             {
                 Player = gameLobby.SystemPlayer,
