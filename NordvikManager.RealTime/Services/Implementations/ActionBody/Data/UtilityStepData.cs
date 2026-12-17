@@ -3,12 +3,6 @@ using System.ComponentModel;
 
 namespace NordvikManager.Services.Implementations.ActionBody.Data
 {
-    public class DeleteCardStepData
-    {
-        [Description("GUID of the card to delete (with its properties).")]
-        public string CardId { get; set; }
-    }
-
     public class DeletePropertyStepData
     {
         [UIType("propertyowner")]

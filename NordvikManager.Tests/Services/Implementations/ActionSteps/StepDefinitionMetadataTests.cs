@@ -43,8 +43,6 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("ShowMarker", "Angle", "cone")]
         [InlineData("ShowMarker", "Toward", "line|cone")]
         [InlineData("ShowMarker", "Text", "text")]
-        [InlineData("AddElement", "Width", "rect|line")]
-        [InlineData("AddElement", "Text", "text")]
         [InlineData("RequestPoint", "Radius", "circle|line|cone")]
         [InlineData("RequestPoint", "Angle", "cone")]
         [InlineData("RequestPoint", "Text", "text")]
@@ -56,6 +54,34 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 
             Assert.Equal(("Shape", shapes), (arg.ConditionField, arg.ConditionValue));
             Assert.Equal("circle", Arg(step, "Shape").Arg.Default);
+        }
+
+        // An argument of one operation and one shape: the editor shows it only when both hold.
+        [Theory]
+        [InlineData("Toward", "line|cone")]
+        [InlineData("Radius", "circle|line|cone")]
+        [InlineData("Width", "rect|line|image")]
+        [InlineData("Height", "rect|image")]
+        [InlineData("Angle", "cone")]
+        public void Element_ShapeArguments_ShowForAddAndTheirShapes(string argument, string shapes)
+        {
+            var arg = Arg("Element", argument).Arg;
+
+            Assert.Equal(new[] { ("Operation", "Add"), ("Shape", shapes) },
+                arg.Conditions!.Select(c => (c.Field, c.Value)).OrderBy(c => c.Field == "Shape").ToArray());
+            // Older editors read one condition: the operation's.
+            Assert.Equal("Operation", arg.ConditionField);
+            Assert.Equal("circle", Arg("Element", "Shape").Arg.Default);
+        }
+
+        [Fact]
+        public void AnArgumentWithOneCondition_SendsItBothWays()
+        {
+            var arg = Arg("Find", "Height").Arg;
+
+            var condition = Assert.Single(arg.Conditions!);
+            Assert.Equal(("Shape", "rect"), (condition.Field, condition.Value));
+            Assert.Null(Arg("Find", "Shape").Arg.Conditions);
         }
 
         // ── What a step gives back: the editor shows it under the step and in the variables panel ──
@@ -163,7 +189,8 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("Find", "What", "findkind")]
         [InlineData("Find", "Shape", "areashape")]
         [InlineData("ShowMarker", "Shape", "markershape")]
-        [InlineData("AddElement", "Shape", "markershape")]
+        [InlineData("Element", "ImageId", "resourceid")]
+        [InlineData("Element", "MapId", "mapid")]
         [InlineData("RequestPoint", "Shape", "pointshape")]
         [InlineData("RequestPoint", "SnapToGrid", "gridsnap")]
         public void Argument_UsesItsWidget(string step, string arg, string type)

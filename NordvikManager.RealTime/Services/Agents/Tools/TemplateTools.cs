@@ -17,52 +17,20 @@ using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
-    // Card templates for AIs: making, changing and deleting them as the Templates panel does
-    // (template_* commands), and switching a card to a template or updating it from its own,
-    // as the card's Template tab does.
-
-    internal static class AgentTemplates
-    {
-        /// <summary>The template with that id, among those the actor sees, or an error.</summary>
-        public static async Task<CardDto> RequireAsync(AgentToolContext context, Guid id)
-        {
-            var (_, templates) = await context.Mediator.Send(new GetAllCardsCommand
-            {
-                GameId = context.GameId,
-                Player = context.Call.Actor,
-                Templates = true,
-                Flat = true,
-            });
-            return templates?.FirstOrDefault(t => t.Id == id)
-                ?? throw new AgentToolException("There is no such template, or you can't see it (list_templates).");
-        }
-
-        /// <summary>The template or card as it is now, to merge a change into (the update commands replace it whole).</summary>
-        public static async Task<CardDto> CurrentAsync(AgentToolContext context, Guid id)
-        {
-            var card = await context.Mediator.Send(new GetCardCommand { Id = id, GameID = context.GameId, Player = context.Call.Actor })
-                ?? throw new AgentToolException("There is no such card, or you can't see it.");
-            card.Properties = null!;
-            return card;
-        }
-
-        /// <summary>A material by id or key ("page" arguments): its id.</summary>
-        public static async Task<Guid> MaterialIdAsync(AgentToolContext context, string text)
-        {
-            var (_, resources) = await context.Mediator.Send(new GetResourcesCommand { GameId = context.GameId, Player = context.Call.Actor });
-            var byId = Guid.TryParse(text, out var id);
-            return resources?.FirstOrDefault(r => byId ? r.Id == id : r.Key == text)?.Id
-                ?? throw new AgentToolException($"No material \"{AgentJson.Clip(text, 100)}\" that you can see (list_materials).");
-        }
-
-        public static JObject Camel(CardDto card) => JObject.FromObject(card, PropertyListStepHelper.CamelSerializer);
-    }
+    // Card templates for AIs: making, changing and deleting them as the Templates panel does,
+    // and switching a card to a template or updating it from its own, as the card's Template tab
+    // does. What changes is ITemplateService's (shared with the Template step).
 
     public sealed class CreateTemplateTool : IAgentTool
     {
         private readonly IPropertyService properties;
+        private readonly ITemplateService templates;
 
-        public CreateTemplateTool(IPropertyService properties) => this.properties = properties;
+        public CreateTemplateTool(IPropertyService properties, ITemplateService templates)
+        {
+            this.properties = properties;
+            this.templates = templates;
+        }
 
         public string Name => "create_template";
         public bool RunsGameOnly => true;
@@ -98,21 +66,19 @@ namespace NordvikManager.Services.Agents.Tools
                 throw new AgentToolException("\"name\" is 1-200 characters.");
             var properties = AgentCards.TextObject(args, "properties", CreateCardTool.MaxProperties);
             var page = AgentArgs.String(args, "page")?.Trim();
-            Guid? pageId = string.IsNullOrEmpty(page) ? null : await AgentTemplates.MaterialIdAsync(context, page);
+            Guid? pageId = string.IsNullOrEmpty(page) ? null : await MaterialIdAsync(templates, context, page);
             var folderArg = AgentArgs.String(args, AgentFolders.ArgName)?.Trim();
-            var folder = string.IsNullOrEmpty(folderArg)
-                ? null
-                : (await AgentFolders.LoadAsync(context, TreeEntryTypes.CardTemplate)).RequireFolder(folderArg);
+            // The folder must exist (list_templates shows them), unlike the step's, which is made.
+            if (!string.IsNullOrEmpty(folderArg))
+                (await AgentFolders.LoadAsync(context, TreeEntryTypes.CardTemplate)).RequireFolder(folderArg);
 
-            var data = new JObject
+            var id = await templates.CreateAsync(context.Game, new NewTemplate
             {
-                ["name"] = name,
-                ["description"] = AgentArgs.String(args, "description") ?? "",
-                ["mainResource"] = pageId?.ToString(),
-                ["treeParentId"] = folder?.Id?.ToString(),
-            };
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.TemplateAdd, data);
-            var id = Guid.Parse(processed.Data!["id"]!.ToString());
+                Name = name,
+                Description = AgentArgs.String(args, "description") ?? "",
+                PageId = pageId,
+                Folder = folderArg,
+            });
 
             var failed = new List<string>();
             foreach (var (key, value) in properties)
@@ -122,10 +88,28 @@ namespace NordvikManager.Services.Agents.Tools
             }
             return AgentToolResult.Json(new { id, name, failed = failed.Count > 0 ? failed : null });
         }
+
+        /// <summary>A "page" argument: a material's id or key, with a hint for the model when there's none.</summary>
+        internal static async Task<Guid> MaterialIdAsync(ITemplateService templates, AgentToolContext context, string page)
+        {
+            try { return await templates.MaterialIdAsync(context.Game, page); }
+            catch (GameRefusedException) { throw new AgentToolException($"No material \"{AgentJson.Clip(page, 100)}\" that you can see (list_materials)."); }
+        }
+
+        /// <summary>The template, with a hint for the model when it can't be seen.</summary>
+        internal static async Task<CardDto> RequireAsync(ITemplateService templates, AgentToolContext context, Guid id)
+        {
+            try { return await templates.RequireAsync(context.Game, id); }
+            catch (GameRefusedException) { throw new AgentToolException("There is no such template, or you can't see it (list_templates)."); }
+        }
     }
 
     public sealed class UpdateTemplateTool : IAgentTool
     {
+        private readonly ITemplateService templates;
+
+        public UpdateTemplateTool(ITemplateService templates) => this.templates = templates;
+
         public string Name => "update_template";
         public bool ChangesGame => true;
         public string Description =>
@@ -147,20 +131,25 @@ namespace NordvikManager.Services.Agents.Tools
             var page = AgentArgs.String(args, "page")?.Trim();
             if (string.IsNullOrEmpty(name) && description == null && page == null)
                 throw new AgentToolException("Nothing to change: give \"name\", \"description\" or \"page\".");
-            await AgentTemplates.RequireAsync(context, id);
+            await CreateTemplateTool.RequireAsync(templates, context, id);
 
-            var template = await AgentTemplates.CurrentAsync(context, id);
-            if (!string.IsNullOrEmpty(name)) template.Name = name;
-            if (description != null) template.Description = description;
-            if (page != null) template.MainResource = page.Length == 0 ? null : await AgentTemplates.MaterialIdAsync(context, page);
-
-            await context.RunCommandAsync(WebSocketCommandNames.TemplateUpdate, AgentTemplates.Camel(template));
+            await templates.UpdateAsync(context.Game, id, new TemplateChanges
+            {
+                Name = name,
+                Description = description,
+                RemovePage = page is { Length: 0 },
+                PageId = page is { Length: > 0 } ? await CreateTemplateTool.MaterialIdAsync(templates, context, page) : null,
+            });
             return AgentToolResult.Ok("Updated.");
         }
     }
 
     public sealed class DeleteTemplateTool : IAgentTool
     {
+        private readonly ITemplateService templates;
+
+        public DeleteTemplateTool(ITemplateService templates) => this.templates = templates;
+
         public string Name => "delete_template";
         public bool ChangesGame => true;
         public bool Destructive => true;
@@ -173,17 +162,17 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "templateId", required: true)!.Value;
-            var template = await AgentTemplates.RequireAsync(context, id);
-            await context.RunCommandAsync(WebSocketCommandNames.TemplateDelete, new JValue(id.ToString()));
-            return AgentToolResult.Ok($"Deleted the template \"{template.Name}\".");
+            await CreateTemplateTool.RequireAsync(templates, context, id);
+            var name = await templates.DeleteAsync(context.Game, id);
+            return AgentToolResult.Ok($"Deleted the template \"{name}\".");
         }
     }
 
     public sealed class ApplyTemplateTool : IAgentTool
     {
-        private readonly IPropertyService properties;
+        private readonly ITemplateService templates;
 
-        public ApplyTemplateTool(IPropertyService properties) => this.properties = properties;
+        public ApplyTemplateTool(ITemplateService templates) => this.templates = templates;
 
         public string Name => "apply_template";
         public bool ChangesGame => true;
@@ -198,32 +187,19 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var cardId = AgentArgs.Guid(args, "cardId", required: true)!.Value;
-            var card = await AgentTemplates.CurrentAsync(context, cardId);
             var templateId = AgentArgs.Guid(args, "templateId");
-            var switching = templateId != null;
-            if (templateId == null)
+            if (templateId != null)
+                await CreateTemplateTool.RequireAsync(templates, context, templateId.Value);
+            (string card, string template, bool switched) result;
+            try { result = await templates.ApplyAsync(context.Game, cardId, templateId); }
+            catch (GameRefusedException e) when (e.Message == TemplateService.NotLinked)
             {
-                var own = await properties.FindAsync(context.Game, cardId, "template_id");
-                templateId = Guid.TryParse(own?.Value, out var linked) ? linked
-                    : throw new AgentToolException("That card isn't linked to a template: give \"templateId\".");
+                throw new AgentToolException("That card isn't linked to a template: give \"templateId\".");
             }
-            var template = await AgentTemplates.RequireAsync(context, templateId.Value);
-            var full = await AgentTemplates.CurrentAsync(context, templateId.Value);
-
-            if (switching)
-            {
-                await AgentProperties.SetAsync(context, properties, cardId, "template_id", templateId.Value.ToString());
-                await AgentProperties.SetAsync(context, properties, cardId, "template_key", template.Key ?? "");
-            }
-            if ((await properties.FindAsync(context.Game, templateId.Value, "token"))?.Value is { Length: > 0 } token)
-                await AgentProperties.SetAsync(context, properties, cardId, "token", token);
-
-            card.MainResource = full.MainResource;
-            card.AdditionalResources = full.AdditionalResources ?? new List<Guid>();
-            await context.RunCommandAsync(WebSocketCommandNames.CardUpdate, AgentTemplates.Camel(card));
-            return AgentToolResult.Ok(switching
-                ? $"\"{card.Name}\" now uses the template \"{template.Name}\"."
-                : $"\"{card.Name}\" is updated from \"{template.Name}\".");
+            var (card, template, switched) = result;
+            return AgentToolResult.Ok(switched
+                ? $"\"{card}\" now uses the template \"{template}\"."
+                : $"\"{card}\" is updated from \"{template}\".");
         }
     }
 }

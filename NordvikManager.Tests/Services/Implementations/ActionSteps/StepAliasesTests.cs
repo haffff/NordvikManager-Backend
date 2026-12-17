@@ -104,6 +104,74 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal(0, StepAliases.Upgrade(content));
         }
 
+        // Update Element's Angle was a rotation; the Element step's Angle is a cone's spread.
+        [Fact]
+        public void UpdateElement_RunsAsElementUpdate_WithAngleAsRotation()
+        {
+            var step = StepAliases.Translate(JObject.Parse("""{ "Type": "UpdateElement", "Data": { "ElementId": "e", "angle": "90", "Scale": "2" } }"""));
+
+            Assert.Equal("Element", step["Type"]!.ToString());
+            var data = (JObject)step["Data"]!;
+            Assert.Equal("Update", data["Operation"]!.ToString());
+            Assert.Equal("90", data["Rotation"]!.ToString());
+            Assert.Null(data.Property("angle", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("2", data["Scale"]!.ToString());
+        }
+
+        [Theory]
+        [InlineData("AddElement", "Add")]
+        [InlineData("MoveElement", "Move")]
+        [InlineData("DeleteElement", "Delete")]
+        public void OldElementSteps_RunAsElement(string old, string operation) => RunsAs(old, "Element", operation);
+
+        [Theory]
+        [InlineData("CreateCard", "Create")]
+        [InlineData("DeleteCard", "Delete")]
+        public void OldCardSteps_RunAsCard(string old, string operation) => RunsAs(old, "Card", operation);
+
+        [Theory]
+        [InlineData("AddToTurnOrder", "Add")]
+        [InlineData("RemoveFromTurnOrder", "Remove")]
+        [InlineData("SetInitiative", "Initiative")]
+        [InlineData("NextTurn", "Next")]
+        [InlineData("PreviousTurn", "Previous")]
+        [InlineData("SortTurnOrder", "Sort")]
+        [InlineData("ResetTurnOrder", "Reset")]
+        public void OldTurnOrderSteps_RunAsTurnOrder(string old, string operation) => RunsAs(old, "TurnOrder", operation);
+
+        [Theory]
+        [InlineData("PlayPlaylist", "Play")]
+        [InlineData("PausePlaylist", "Pause")]
+        [InlineData("StopPlaylist", "Stop")]
+        public void OldPlaylistSteps_RunAsPlaylist(string old, string operation) => RunsAs(old, "Playlist", operation);
+
+        [Theory]
+        [InlineData("SetResource", "Save")]
+        [InlineData("UpdateResource", "Update")]
+        [InlineData("ReadResource", "Read")]
+        [InlineData("DeleteResource", "Delete")]
+        public void OldResourceSteps_RunAsMaterial(string old, string operation) => RunsAs(old, "Material", operation);
+
+        // Get Turn Order's Output is the Turn Order step's Result: its Output is Add's new entry id.
+        [Fact]
+        public void GetTurnOrder_RunsAsTurnOrderGet_WithOutputAsResult()
+        {
+            var data = StepAliases.TranslateData(StepAliases.Find("GetTurnOrder")!, JObject.Parse("""{ "MapId": "m", "Output": "order" }"""));
+
+            Assert.Equal(("TurnOrder", "Get"), (StepAliases.Find("GetTurnOrder")!.New, data["Operation"]!.ToString()));
+            Assert.Equal("order", data["Result"]!.ToString());
+            Assert.Null(data["Output"]);
+        }
+
+        private static void RunsAs(string old, string step, string operation)
+        {
+            var alias = StepAliases.Find(old)!;
+
+            Assert.Equal(step, alias.New);
+            Assert.Equal(operation, alias.Set["Operation"]);
+            Assert.Empty(alias.Rename);
+        }
+
         [Fact]
         public void TheCatalogue_DescribesEveryAlias()
         {

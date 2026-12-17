@@ -452,6 +452,9 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SkipDeleteConfirmFor")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("System")
                         .HasColumnType("INTEGER");
 

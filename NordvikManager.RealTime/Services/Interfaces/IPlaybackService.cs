@@ -9,7 +9,7 @@ namespace NordvikManager.Services.Interfaces
 {
     /// <summary>
     /// Music-playlist playback orchestration shared by <c>PlaylistController</c> (HTTP) and
-    /// the Play/Pause/Stop Playlist action steps, so the in-memory playback state
+    /// the Playlist action step, so the in-memory playback state
     /// (<see cref="GameLobby.ActivePlaylistPlaybacks"/>), resume-in-place behaviour and the
     /// <c>playlist_*</c> broadcasts stay identical on both paths.
     ///

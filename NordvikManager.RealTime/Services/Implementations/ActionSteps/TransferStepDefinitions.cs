@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Implementations.ActionSteps
 {
-    // Both run as the system, like Create Card: the GM or addon that wrote the action chose
+    // Both run as the system, like the Card step: the GM or addon that wrote the action chose
     // to copy or import. Import JSON still takes only the GM's (or an addon's) files.
 
     public class DuplicateStepDefinition : IActionStepDefinition
