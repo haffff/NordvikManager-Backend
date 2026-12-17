@@ -47,6 +47,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Stays until the action ends instead (e.g. while the GM decides), then goes away.")]
         public bool UntilActionEnds { get; set; }
 
+        [UIType("mapid")]
         [Description("The map to show it on. Empty: the map the player is looking at.")]
         public string? MapId { get; set; }
 

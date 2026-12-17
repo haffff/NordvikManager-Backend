@@ -92,6 +92,7 @@ namespace NordvikManager.Tests.ActionScenarios
             collection.AddSingleton<IDiceRandomSource, FixedDice>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
             collection.AddSingleton(new Mock<IPlaybackService>().Object);
+            NordvikManager.RealTimeLayerModule.RegisterGameServices(collection);
             // Internal to the API assembly, like its registration in Startup.
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly
                 .GetType("NordvikManager.Services.Implementations.ActionProcessingService")!);

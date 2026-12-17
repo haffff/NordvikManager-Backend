@@ -1,4 +1,6 @@
 using NordvikManager.Application.Exceptions;
+using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionSteps;
 using MediatR;
@@ -17,10 +19,12 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
     {
         private readonly IMediator _mediator = Mock.Of<IMediator>();
 
-        private static ActionStep MakeStep(object data) => new ActionStep { Type = "x", Data = JObject.FromObject(data) };
+        private static readonly IElementService Elements = new ElementService();
 
+        // As the action engine runs a step: the element service's refusals read as the step's errors.
         private Task Run(IActionStepDefinition def, object data) =>
-            def.Execute(_mediator, new Dictionary<string, object>(), null, MakeStep(data));
+            ActionProcessingService.ExecuteStepAsync(def, _mediator, new Dictionary<string, object>(), null!,
+                new ActionStep { Type = def.Value, Data = JObject.FromObject(data) });
 
         [Theory]
         [InlineData("", "1", "2", "'ElementId' is required")]
@@ -30,7 +34,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public async Task MoveElement_InvalidArguments_Throw(string id, string x, string y, string expected)
         {
             var ex = await Assert.ThrowsAsync<ActionProcessException>(() =>
-                Run(new MoveElementStepDefinition(), new { ElementId = id, X = x, Y = y }));
+                Run(new MoveElementStepDefinition(Elements), new { ElementId = id, X = x, Y = y }));
             Assert.Contains(expected, ex.Message);
         }
 
@@ -42,8 +46,8 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             new object[] { new { ElementId = "nope", Angle = "1" }, "not a valid GUID" },
             new object[] { new { ElementId = SomeId, Angle = "right" }, "'Angle' value 'right' is not a number" },
             new object[] { new { ElementId = SomeId, X = "1,5" }, "'X' value '1,5' is not a number" },
-            new object[] { new { ElementId = SomeId, Scale = "0" }, "'Scale' must be above 0 and at most 50" },
-            new object[] { new { ElementId = SomeId, Scale = "60" }, "'Scale' must be above 0 and at most 50" },
+            new object[] { new { ElementId = SomeId, Scale = "0" }, "UpdateElement: The scale must be above 0 and at most 50." },
+            new object[] { new { ElementId = SomeId, Scale = "60" }, "UpdateElement: The scale must be above 0 and at most 50." },
             new object[] { new { ElementId = SomeId, Visible = "maybe" }, "'Visible' value 'maybe' is not true or false" },
             new object[] { new { ElementId = SomeId, IsPublic = "yes" }, "'IsPublic' value 'yes' is not true or false" },
             new object[] { new { ElementId = SomeId, Layer = "sky" }, "'Layer' value 'sky' is not map, grid, token or a layer number" },
@@ -55,7 +59,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [MemberData(nameof(BadUpdates))]
         public async Task UpdateElement_InvalidArguments_Throw(object data, string expected)
         {
-            var ex = await Assert.ThrowsAsync<ActionProcessException>(() => Run(new UpdateElementStepDefinition(), data));
+            var ex = await Assert.ThrowsAsync<ActionProcessException>(() => Run(new UpdateElementStepDefinition(Elements), data));
             Assert.StartsWith("UpdateElement: ", ex.Message);
             Assert.Contains(expected, ex.Message);
         }
@@ -80,15 +84,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public async Task DeleteElement_MissingId_Throws()
         {
             await Assert.ThrowsAsync<ActionProcessException>(() =>
-                Run(new DeleteElementStepDefinition(), new { ElementId = "" }));
-        }
-
-        [Fact]
-        public async Task ChangeMap_InvalidMapId_Throws()
-        {
-            var ex = await Assert.ThrowsAsync<ActionProcessException>(() =>
-                Run(new ChangeMapStepDefinition(), new { MapId = "nope", BattleMapId = Guid.NewGuid().ToString() }));
-            Assert.Contains("'MapId'", ex.Message);
+                Run(new DeleteElementStepDefinition(Elements), new { ElementId = "" }));
         }
     }
 }

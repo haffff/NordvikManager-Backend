@@ -40,13 +40,13 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Fact]
         public async Task DeleteCard_InvalidId_Throws()
         {
-            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new DeleteCardStepDefinition(), new { CardId = "x" }));
+            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new DeleteCardStepDefinition(new NordvikManager.Services.Implementations.CardService()), new { CardId = "x" }));
         }
 
         [Fact]
         public async Task DeleteProperty_MissingName_Throws()
         {
-            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new DeletePropertyStepDefinition(),
+            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new DeletePropertyStepDefinition(new NordvikManager.Services.Implementations.PropertyService()),
                 new { ParentId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301", PropertyName = "" }));
         }
     }

@@ -43,6 +43,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                         Deferred = deferred.Contains(y.Name, StringComparer.OrdinalIgnoreCase),
                         Output = Shape(y.GetCustomAttribute<VariableOutputAttribute>()),
                         Default = y.GetCustomAttribute<DefaultValueAttribute>()?.Value,
+                        Options = y.GetCustomAttribute<OptionsAttribute>()?.Values,
                     }).ToArray()
             };
         }

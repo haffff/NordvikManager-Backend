@@ -477,6 +477,12 @@ namespace NordvikManager.Services.Implementations
 
         public async Task<Dictionary<string, object>> RunStepAsync(string type, JObject data, Dictionary<string, object> variables)
         {
+            // An old step type (game.step("ChangeMap", ...)) runs as the step it is now.
+            if (StepAliases.Find(type) is { } alias)
+            {
+                data = StepAliases.TranslateData(alias, data);
+                type = alias.New;
+            }
             if (NotFromScripts.Contains(type))
                 throw new ActionProcessException($"game.step: {type} can't run from a script (it waits for a player or runs other steps); use the step itself.");
             if (!actionStepDefinitions.TryGetValue(type, out var definition))
@@ -485,10 +491,23 @@ namespace NordvikManager.Services.Implementations
                 ?? throw new InvalidOperationException("A step can only run inside a running action.");
 
             var scratch = new Dictionary<string, object>(variables);
-            await definition.Execute(run.Mediator, scratch, GameLobby, new ActionStep { Type = type, Data = data });
+            await ExecuteStepAsync(definition, run.Mediator, scratch, GameLobby, new ActionStep { Type = type, Data = data });
             return scratch
                 .Where(kv => !variables.TryGetValue(kv.Key, out var before) || !ReferenceEquals(before, kv.Value))
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
+        }
+
+        /// <summary>Runs a step; a game service's refusal reads as the step's error ("Map: The map's width is ...").</summary>
+        internal static async Task ExecuteStepAsync(IActionStepDefinition definition, IMediator mediator, Dictionary<string, object> variables, GameLobby lobby, ActionStep step)
+        {
+            try
+            {
+                await definition.Execute(mediator, variables, lobby, step);
+            }
+            catch (GameRefusedException refused)
+            {
+                throw new ActionProcessException($"{step?.Type ?? definition.Value}: {refused.Message}");
+            }
         }
 
         public void AtActionEnd(Func<Task> cleanup) =>
@@ -512,6 +531,9 @@ namespace NordvikManager.Services.Implementations
             for (var index = 0; index < steps.Count; index++)
             {
                 var step = steps[index];
+                // An old step type (StepAliases) runs as the step it is now; the stored action stays as it is.
+                if (step is JObject stored)
+                    step = StepAliases.Translate(stored);
                 var stepPath = pathPrefix + index;
                 var stepId = step["id"]?.ToString();
                 var stepType = step[WebSocketCommandNames.StepTypeKey]?.ToString();
@@ -553,7 +575,7 @@ namespace NordvikManager.Services.Implementations
                     CurrentStepPath.Value = stepPath;
                     try
                     {
-                        await stepDefinition.Execute(mediator, variables, GameLobby, stepObject.ToObject<ActionStep>());
+                        await ExecuteStepAsync(stepDefinition, mediator, variables, GameLobby, stepObject.ToObject<ActionStep>());
                     }
                     finally
                     {

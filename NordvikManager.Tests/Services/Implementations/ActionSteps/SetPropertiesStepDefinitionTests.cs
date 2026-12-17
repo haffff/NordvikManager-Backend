@@ -13,7 +13,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Fact]
         public void Properties_IsDeferredFromVariableSubstitution()
         {
-            var step = new SetPropertiesStepDefinition(Mock.Of<IServiceScopeFactory>());
+            var step = new SetPropertiesStepDefinition(Mock.Of<IServiceScopeFactory>(), Mock.Of<NordvikManager.Services.Interfaces.IPropertyService>());
 
             Assert.Contains("Properties", step.DeferredArguments);
         }

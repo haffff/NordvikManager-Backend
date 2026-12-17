@@ -15,6 +15,18 @@
         "Icon": "FaChessPawn"
       },
       "Type": "AddMenuItem"
+    },
+    {
+      "id": "b4a51c00-0000-4000-8000-000000000002",
+      "Data": {
+        "Label": "Materials right-click > Make a map from this image (GMs)",
+        "Location": "materials_item",
+        "Name": "basics_map_from_image",
+        "UiName": "Make a map from this image",
+        "Action": "basics/map_from_image",
+        "GmOnly": true
+      },
+      "Type": "AddMenuItem"
     }
   ]
 }

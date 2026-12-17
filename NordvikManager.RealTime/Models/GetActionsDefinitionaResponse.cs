@@ -18,6 +18,8 @@ namespace NordvikManager.Models
         public bool Deferred { get; set; }
         /// <summary>The value the step uses when the argument isn't set (e.g. true for a switch that is on unless turned off).</summary>
         public object? Default { get; set; }
+        /// <summary>The fixed choices (OptionsAttribute), e.g. a step's operations; null when it takes any value.</summary>
+        public string[]? Options { get; set; }
         /// <summary>For an output argument: what the variable it names holds.</summary>
         public OutputShape? Output { get; set; }
     }
@@ -51,5 +53,32 @@ namespace NordvikManager.Models
     public class GetActionsDefinitionaResponse
     {
         public ActionDefinitionResponse[] StepDefinitions { get; set; }
+        /// <summary>Old step types and the steps they now are (StepAliases): the editor shows an action's old steps in their new form.</summary>
+        public StepAliasResponse[] Aliases { get; set; } = System.Array.Empty<StepAliasResponse>();
+    }
+
+    /// <summary>
+    /// An old step type: run as <see cref="New"/>, with the fields in <see cref="Set"/> set and those in
+    /// <see cref="Rename"/> renamed. Field names are values, never keys: the players' WebRTC client
+    /// lower-cases the first letter of every key in an answer, which would turn "Operation" into "operation".
+    /// </summary>
+    public class StepAliasResponse
+    {
+        public string Old { get; set; }
+        public string New { get; set; }
+        public StepAliasField[] Set { get; set; } = System.Array.Empty<StepAliasField>();
+        public StepAliasRename[] Rename { get; set; } = System.Array.Empty<StepAliasRename>();
+    }
+
+    public class StepAliasField
+    {
+        public string Field { get; set; }
+        public string Value { get; set; }
+    }
+
+    public class StepAliasRename
+    {
+        public string From { get; set; }
+        public string To { get; set; }
     }
 }

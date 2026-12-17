@@ -9,6 +9,8 @@ using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Card.GetCard;
 using NordvikManager.Application.Commands.Card.GetAllCards;
 using NordvikManager.Domain.Enums;
+using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.WebSockets.Core;
 
@@ -103,6 +105,15 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class CreateCardTool : IAgentTool
     {
+        private readonly ICardService cards;
+        private readonly IPropertyService properties;
+
+        public CreateCardTool(ICardService cards, IPropertyService properties)
+        {
+            this.cards = cards;
+            this.properties = properties;
+        }
+
         public const int MaxProperties = 50;
 
         public string Name => "create_card";
@@ -139,17 +150,13 @@ namespace NordvikManager.Services.Agents.Tools
             var owner = AgentArgs.Guid(args, "ownerPlayerId");
             var properties = AgentCards.TextObject(args, "properties", MaxProperties);
 
-            var data = new JObject { ["name"] = name };
-            if (templateId != null) data["templateId"] = templateId;
-            if (owner != null) data["owner"] = owner;
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.CardAdd, data);
-            var id = Guid.Parse(processed.Data!["id"]!.ToString());
+            var id = await cards.CreateAsync(context.Game, new NewCard { Name = name, TemplateId = templateId, Owner = owner });
 
             var failed = new List<string>();
             foreach (var (key, value) in properties)
             {
-                try { await AgentProperties.SetAsync(context, id, key, value); }
-                catch (AgentToolException e) { failed.Add($"{key}: {e.Message}"); }
+                try { await AgentProperties.SetAsync(context, this.properties, id, key, value); }
+                catch (Exception e) when (e is AgentToolException or GameRefusedException) { failed.Add($"{key}: {e.Message}"); }
             }
             return AgentToolResult.Json(new { id, name, failed = failed.Count > 0 ? failed : null });
         }
@@ -190,6 +197,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class DeleteCardTool : IAgentTool
     {
+        private readonly ICardService cards;
+
+        public DeleteCardTool(ICardService cards) => this.cards = cards;
+
         public string Name => "delete_card";
         public bool ChangesGame => true;
         public string Description =>
@@ -202,13 +213,17 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "cardId", required: true)!.Value;
-            await context.RunCommandAsync(WebSocketCommandNames.CardDelete, new JValue(id.ToString()));
+            await cards.DeleteAsync(context.Game, id);
             return AgentToolResult.Ok("Deleted.");
         }
     }
 
     public sealed class DeletePropertyTool : IAgentTool
     {
+        private readonly IPropertyService properties;
+
+        public DeletePropertyTool(IPropertyService properties) => this.properties = properties;
+
         public string Name => "delete_property";
         public bool ChangesGame => true;
         public string Description =>
@@ -225,11 +240,11 @@ namespace NordvikManager.Services.Agents.Tools
             var parentId = AgentProperties.Parent(context, args);
             var name = AgentArgs.RequiredString(args, "name").Trim();
             AgentProperties.RefuseSwitch(context, parentId, name);
-            var existing = await AgentProperties.FindAsync(context, parentId, name)
+            var existing = await properties.FindAsync(context.Game, parentId, name)
                 ?? throw new AgentToolException($"There is no property \"{name}\" there (or you can't see it).");
             if (existing.IsProtected)
                 throw new AgentToolException($"\"{name}\" is protected: only the game's actions change it.");
-            await context.RunCommandAsync(WebSocketCommandNames.PropertyRemove, new JValue(existing.Id.ToString()));
+            await properties.RemoveAsync(context.Game, existing.Id!.Value);
             return AgentToolResult.Ok($"{name} removed.");
         }
     }

@@ -6,12 +6,14 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Card.GetCard;
+using NordvikManager.Services.Implementations;
 using NordvikManager.Services.Implementations.ActionSteps;
 using NordvikManager.Application.Commands.Card.GetAllCards;
 using NordvikManager.Application.Commands.Resources;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Services;
 using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -58,6 +60,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class CreateTemplateTool : IAgentTool
     {
+        private readonly IPropertyService properties;
+
+        public CreateTemplateTool(IPropertyService properties) => this.properties = properties;
+
         public string Name => "create_template";
         public bool RunsGameOnly => true;
         public bool ChangesGame => true;
@@ -111,8 +117,8 @@ namespace NordvikManager.Services.Agents.Tools
             var failed = new List<string>();
             foreach (var (key, value) in properties)
             {
-                try { await AgentProperties.SetAsync(context, id, key, value); }
-                catch (AgentToolException e) { failed.Add($"{key}: {e.Message}"); }
+                try { await AgentProperties.SetAsync(context, this.properties, id, key, value); }
+                catch (Exception e) when (e is AgentToolException or GameRefusedException) { failed.Add($"{key}: {e.Message}"); }
             }
             return AgentToolResult.Json(new { id, name, failed = failed.Count > 0 ? failed : null });
         }
@@ -175,6 +181,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class ApplyTemplateTool : IAgentTool
     {
+        private readonly IPropertyService properties;
+
+        public ApplyTemplateTool(IPropertyService properties) => this.properties = properties;
+
         public string Name => "apply_template";
         public bool ChangesGame => true;
         public string Description =>
@@ -193,7 +203,7 @@ namespace NordvikManager.Services.Agents.Tools
             var switching = templateId != null;
             if (templateId == null)
             {
-                var own = await AgentProperties.FindAsync(context, cardId, "template_id");
+                var own = await properties.FindAsync(context.Game, cardId, "template_id");
                 templateId = Guid.TryParse(own?.Value, out var linked) ? linked
                     : throw new AgentToolException("That card isn't linked to a template: give \"templateId\".");
             }
@@ -202,11 +212,11 @@ namespace NordvikManager.Services.Agents.Tools
 
             if (switching)
             {
-                await AgentProperties.SetAsync(context, cardId, "template_id", templateId.Value.ToString());
-                await AgentProperties.SetAsync(context, cardId, "template_key", template.Key ?? "");
+                await AgentProperties.SetAsync(context, properties, cardId, "template_id", templateId.Value.ToString());
+                await AgentProperties.SetAsync(context, properties, cardId, "template_key", template.Key ?? "");
             }
-            if ((await AgentProperties.FindAsync(context, templateId.Value, "token"))?.Value is { Length: > 0 } token)
-                await AgentProperties.SetAsync(context, cardId, "token", token);
+            if ((await properties.FindAsync(context.Game, templateId.Value, "token"))?.Value is { Length: > 0 } token)
+                await AgentProperties.SetAsync(context, properties, cardId, "token", token);
 
             card.MainResource = full.MainResource;
             card.AdditionalResources = full.AdditionalResources ?? new List<Guid>();

@@ -145,6 +145,25 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             RepositoryService.Verify(r => r.GetAddonByKey("dnd5e"), Times.Once);
         }
 
+        [Fact]
+        public async Task Handle_BuiltInKey_InstallsTheServersCopyWithoutTheRegistry()
+        {
+            var game = BuildGame();
+            BuiltIns.Setup(b => b.GetAll()).Returns(new[]
+            {
+                new BuiltInAddon("basics", "Basics", null, "0.1.5", "basics.zip",
+                    BuildAddonZip("{\"name\":\"Basics\",\"key\":\"basics\",\"version\":\"0.1.5\"}")),
+            });
+            var cmd = new InstallAddonCommand { GameID = game.Id, Player = Player(), AddonSourceKey = "basics" };
+
+            var (response, result) = await Handler().Handle(cmd, CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+            Assert.Equal("basics", result.AddonKey);
+            Assert.Equal("0.1.5", result.AddonVersion);
+            RepositoryService.Verify(r => r.GetAddonByKey(It.IsAny<string>()), Times.Never);
+        }
+
         // ---- Already-installed guard ----
         // Regression coverage: installing an addon that's already present for this game (e.g.
         // it arrived as another addon's dependency, then got selected directly too) used to
@@ -644,7 +663,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Assert.Equal(
                 new[] { "basics_note_index.html", "basics_quill.js", "basics_quill.snow.css", "basics_token_generic.json" },
                 addon.Resources!.Select(r => r.Key).Order(StringComparer.Ordinal));
-            Assert.Equal(new[] { "add_token", "create_menus" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "add_token", "create_menus", "map_from_image" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
             var note = Assert.Single(addon.Templates!);
             Assert.Equal("Note", note.Name);
             // the editor's script and stylesheet load with the note, and it opts into the app's styles

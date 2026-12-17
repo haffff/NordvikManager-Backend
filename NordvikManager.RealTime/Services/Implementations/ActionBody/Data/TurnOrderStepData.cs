@@ -7,6 +7,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
     // the game has a single battle map view: its current map is used.
     public class TurnOrderMapStepData
     {
+        [UIType("mapid")]
         [Description("Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).")]
         public string? MapId { get; set; }
     }

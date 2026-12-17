@@ -1,12 +1,8 @@
-using NordvikManager.Application.Commands.Properties.GetProperty;
-using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
-using NordvikManager.WebSockets;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 using MediatR;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,6 +12,10 @@ namespace NordvikManager.Services.Implementations.ActionSteps
 {
     public class DeleteCardStepDefinition : IActionStepDefinition
     {
+        private readonly ICardService cards;
+
+        public DeleteCardStepDefinition(ICardService cards) => this.cards = cards;
+
         public string Name => "Delete Card";
         public string Value => "DeleteCard";
         public IReadOnlyList<string> Keywords => new[] { "remove card" };
@@ -29,17 +29,16 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             var stepData = step.Data.ToObject<DeleteCardStepData>();
             var cardId = ElementStepHelper.ParseGuid("DeleteCard", "CardId", stepData.CardId);
 
-            // card_delete carries the bare id as its data (CardHandler.DeleteCard).
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.CardDelete,
-                Data = new JValue(cardId.ToString()),
-            }, "DeleteCard");
+            await cards.DeleteAsync(GameCall.AsSystem(mediator, gameLobby), cardId);
         }
     }
 
     public class DeletePropertyStepDefinition : IActionStepDefinition
     {
+        private readonly IPropertyService properties;
+
+        public DeletePropertyStepDefinition(IPropertyService properties) => this.properties = properties;
+
         public string Name => "Delete Property";
         public string Value => "DeleteProperty";
         public IReadOnlyList<string> Keywords => new[] { "remove", "clear", "property" };
@@ -55,30 +54,9 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             if (string.IsNullOrWhiteSpace(stepData.PropertyName))
                 throw new ActionProcessException("DeleteProperty: 'PropertyName' is required.");
 
-            PropertyDTO property;
-            try
-            {
-                (_, property) = await mediator.Send(new GetPropertyCommand
-                {
-                    Name = stepData.PropertyName,
-                    ParentID = parentId,
-                    Player = gameLobby.SystemPlayer,
-                });
-            }
-            catch (ResourceNotFoundException)
-            {
-                return;
-            }
-
-            if (property?.Id == null)
-                return;
-
-            // property_remove carries the bare property id as its data (PropertiesHandler.RemoveProperty).
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.PropertyRemove,
-                Data = new JValue(property.Id.Value.ToString()),
-            }, "DeleteProperty");
+            var call = GameCall.AsSystem(mediator, gameLobby);
+            if ((await properties.FindAsync(call, parentId, stepData.PropertyName))?.Id is { } propertyId)
+                await properties.RemoveAsync(call, propertyId);
         }
     }
 

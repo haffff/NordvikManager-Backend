@@ -63,6 +63,7 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Everyone looking at the map sees the marker and the range move. Off: only the player who points.")]
         public bool ShowToOthers { get; set; } = true;
 
+        [UIType("mapid")]
         [Description("The map to point on. Empty: the map the player is looking at.")]
         public string? MapId { get; set; }
 
