@@ -15,6 +15,7 @@ using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
@@ -102,6 +103,32 @@ namespace NordvikManager.Api.Endpoints
             context.Refreshed(tokens);
 
             return ApiResult.Ok(new { refreshed = true, accessToken = tokens.AccessToken });
+        }
+
+        /// <summary>
+        /// The ICE servers (STUN, and TURN with short-lived credentials) Central gives the
+        /// caller, fetched here for the GM's browser: Central only answers pages on its own
+        /// origins, and a GM server's page (localhost, a LAN address, its own domain) isn't one.
+        /// 503 when Central can't be asked; the browser then asks Central itself, or uses STUN.
+        /// </summary>
+        [ApiRoute("GET", "api/User/ice-servers")]
+        public async Task<ApiResult> GetIceServers(ApiContext context)
+        {
+            var token = await CentralTokenCookies.GetOrRefreshAsync(context, _centralServer);
+            if (string.IsNullOrEmpty(token))
+                return ApiResult.Unauthorized(new { error = "No Central Server login. Please log in again." });
+
+            var result = await _centralServer.GetIceServersAsync(token);
+            if (result == null)
+                return ApiResult.Status(503, new { error = "The Central Server didn't give ICE servers." });
+
+            return ApiResult.Ok(new
+            {
+                iceServers = result.IceServers.Select(s => s.Username == null
+                    ? (object)new { urls = s.Urls }
+                    : new { urls = s.Urls, username = s.Username, credential = s.Credential }),
+                ttl = result.Ttl,
+            });
         }
 
         [ApiRoute("GET", "api/User/UserInfo")]
