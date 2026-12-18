@@ -185,6 +185,10 @@ Key appsettings entries:
 
 `NordvikManager/WebRTC/ProtocolVersion.cs` (`ProtocolVersion.Current`) is the player↔backend protocol number, sent to the Central Server in the GM's signaling `authenticate`. Central rejects backends below its `MIN_GM_PROTOCOL` (surfaced as `SignalingAuthException` → 409 `{ error }` from session start), and players are switched to the frozen player build for this number. Bump it only for changes an older player client can't handle, together with the frontend's `src/protocol.json` (CI checks they match).
 
+## Traffic recording
+
+A GM can record a game's data channel traffic to see what uses the bandwidth (the debug console's Traffic tab; `api/Traffic`, start/stop/reset, `TrafficEndpoints`, for who runs the game). `WebRTC/Traffic/`: one `TrafficMeter` per game (`ITrafficMeters`), in memory only, off until started: then each message is counted by kind (a command by name, a tunnelled REST route with ids as `{id}`, heartbeats), direction and player, with the busiest 1 and 5 seconds. Only names and UTF-8 sizes, never contents. Each data channel connection has a `TrafficTap` (set where `WebRTCSessionService` makes the `WebRTCPlayerConnection`), which remembers a request's route until its api-response goes out. A new way of sending to a player that skips `SendMessageToPlayer` should call the tap too (as the heartbeat reply does).
+
 ## Testing Conventions
 
 - Test method naming: `MethodName_ExpectedResult_Condition`
