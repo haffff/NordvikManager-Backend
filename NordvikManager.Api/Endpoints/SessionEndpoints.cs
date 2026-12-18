@@ -174,39 +174,8 @@ namespace NordvikManager.Api.Endpoints
             return ApiResult.NotFound();
         }
 
-        /// <summary>
-        /// Returns the current CentralToken if it is still valid (more than 1 minute left).
-        /// If expired, tries to refresh it using the stored CentralRefreshToken and
-        /// updates the CentralToken cookie before returning the new value.
-        /// Returns null if no valid token can be obtained.
-        /// </summary>
-        private async Task<string?> GetOrRefreshCentralTokenAsync(ApiContext context)
-        {
-            var token = context.ReadCookie("CentralToken");
-
-            if (!string.IsNullOrEmpty(token))
-            {
-                var handler = new JwtSecurityTokenHandler();
-                if (handler.CanReadToken(token))
-                {
-                    var jwt = handler.ReadJwtToken(token);
-                    if (jwt.ValidTo > DateTime.UtcNow.AddMinutes(1))
-                        return token;
-                }
-            }
-
-            // Token is missing or expired — try to refresh.
-            var refreshToken = context.ReadCookie("CentralRefreshToken");
-            if (string.IsNullOrEmpty(refreshToken))
-                return null;
-
-            var tokens = await _centralServerService.RefreshTokenAsync(refreshToken);
-            if (tokens == null)
-                return null;
-
-            context.Refreshed(tokens);
-            return tokens.AccessToken;
-        }
+        private Task<string?> GetOrRefreshCentralTokenAsync(ApiContext context) =>
+            CentralTokenCookies.GetOrRefreshAsync(context, _centralServerService);
     }
 
 }

@@ -96,5 +96,54 @@ namespace NordvikManager.Tests.Controllers
             Assert.Contains(cookies, c => c.StartsWith("CentralToken=new-access"));
             Assert.Contains(cookies, c => c.StartsWith("CentralRefreshToken=new-refresh"));
         }
+
+        // The GM's browser gets its ICE servers here: Central doesn't answer a GM server's page.
+        [Fact]
+        public async Task IceServers_AsksCentralWithTheRefreshedToken_AndLeavesOutEmptyCredentials()
+        {
+            _central.Setup(c => c.RefreshTokenAsync("old-refresh")).ReturnsAsync(new CentralTokens("new-access", "new-refresh"));
+            _central.Setup(c => c.GetIceServersAsync("new-access")).ReturnsAsync(new IceServersResult
+            {
+                IceServers = new()
+                {
+                    new IceServerDto { Urls = new() { "stun:stun.example:3478" } },
+                    new IceServerDto { Urls = new() { "turn:turn.example:3478" }, Username = "123:u", Credential = "secret" },
+                },
+                Ttl = 86400,
+            });
+            var (controller, http) = Create(new User { Id = "u", UserName = "gm" }, refreshCookie: "old-refresh");
+
+            var ok = Assert.IsType<OkObjectResult>(await controller.GetIceServers());
+
+            var json = Newtonsoft.Json.Linq.JObject.FromObject(ok.Value!);
+            var servers = (Newtonsoft.Json.Linq.JArray)json["iceServers"]!;
+            Assert.Equal(2, servers.Count);
+            Assert.Null(servers[0]["username"]);
+            Assert.Equal("stun:stun.example:3478", servers[0]["urls"]![0]!.ToString());
+            Assert.Equal("123:u", servers[1]["username"]!.ToString());
+            Assert.Equal("secret", servers[1]["credential"]!.ToString());
+            Assert.Equal(86400, (int)json["ttl"]!);
+            Assert.Contains(SetCookies(http), c => c.StartsWith("CentralToken=new-access"));
+        }
+
+        [Fact]
+        public async Task IceServers_WithoutACentralLogin_IsUnauthorized()
+        {
+            var (controller, _) = Create(new User { Id = "u", UserName = "gm" });
+
+            Assert.IsType<UnauthorizedObjectResult>(await controller.GetIceServers());
+            _central.Verify(c => c.GetIceServersAsync(It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task IceServers_WhenCentralGivesNone_Is503()
+        {
+            _central.Setup(c => c.RefreshTokenAsync("old-refresh")).ReturnsAsync(new CentralTokens("new-access", "new-refresh"));
+            _central.Setup(c => c.GetIceServersAsync("new-access")).ReturnsAsync((IceServersResult?)null);
+            var (controller, _) = Create(new User { Id = "u", UserName = "gm" }, refreshCookie: "old-refresh");
+
+            var result = Assert.IsAssignableFrom<ObjectResult>(await controller.GetIceServers());
+            Assert.Equal(503, result.StatusCode);
+        }
     }
 }
