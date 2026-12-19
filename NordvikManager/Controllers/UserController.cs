@@ -92,10 +92,10 @@ namespace NordvikManager.Controllers
         [Authorize]
         [HttpGet]
         [Route("ice-servers")]
-        public async Task<IActionResult> GetIceServers()
+        public async Task<IActionResult> GetIceServers(string? sessionId = null)
         {
             var context = HttpContext.ToApiContext();
-            return HttpContext.Respond(context, await endpoints.GetIceServers(context));
+            return HttpContext.Respond(context, await endpoints.GetIceServers(context, sessionId));
         }
 
         [Authorize]

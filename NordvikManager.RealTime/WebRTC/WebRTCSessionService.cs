@@ -99,7 +99,7 @@ namespace NordvikManager.WebRTC
         {
             // TURN credentials last TURN_TTL_SECONDS (Central default 24h) and are refreshed on every session start;
             // the Central token is short-lived, so they can't be re-fetched later from signaling callbacks.
-            var result = await _centralServerService.GetIceServersAsync(centralToken);
+            var result = await _centralServerService.GetIceServersAsync(centralToken, centralSessionId);
             _iceServers = IceServerMapper.ToIceServers(result, _fallbackIceServers);
             if (result != null)
             {

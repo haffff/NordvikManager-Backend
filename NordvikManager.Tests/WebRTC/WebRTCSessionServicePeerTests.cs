@@ -114,7 +114,7 @@ namespace NordvikManager.Tests.WebRTC
         [Fact]
         public async Task TurnCredentialsFromCentral_ReachThePeerFactory()
         {
-            _central.Setup(c => c.GetIceServersAsync(It.IsAny<string>())).ReturnsAsync(new IceServersResult
+            _central.Setup(c => c.GetIceServersAsync(It.IsAny<string>(), It.IsAny<string?>())).ReturnsAsync(new IceServersResult
             {
                 IceServers = new()
                 {

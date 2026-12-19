@@ -56,14 +56,27 @@ namespace NordvikManager.Tests.Services
             return B64("{\"alg\":\"none\",\"typ\":\"JWT\"}") + "." + B64($"{{\"sub\":\"{sub}\",\"username\":\"{name}\"}}") + ".";
         }
 
+        // TURN credentials are only for a game the user is in: the request names it.
+        [Fact]
+        public async Task IceServers_NameTheSession()
+        {
+            _central.Respond = _ => Json("{\"iceServers\":[],\"ttl\":60}");
+
+            await _service.GetIceServersAsync("access-1", "session 1");
+
+            Assert.Equal("?sessionId=session%201", _central.Requests.Single().RequestUri!.Query);
+        }
+
         [Fact]
         public async Task AuthenticatedCall_SendsBearer_NotACookie()
         {
             _central.Respond = _ => Json("{\"iceServers\":[],\"ttl\":60}");
 
-            await _service.GetIceServersAsync("access-1");
+            await _service.GetIceServersAsync("access-1", null);
 
             var request = _central.Requests.Single();
+            Assert.Equal("/api/ice-servers", request.RequestUri!.AbsolutePath);
+            Assert.Equal("", request.RequestUri.Query);
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             Assert.Equal("access-1", request.Headers.Authorization?.Parameter);
             Assert.False(request.Headers.Contains("Cookie"));
@@ -110,7 +123,7 @@ namespace NordvikManager.Tests.Services
                 _ => new HttpResponseMessage(HttpStatusCode.Unauthorized),
             };
 
-            var result = await _service.GetIceServersAsync("access-1");
+            var result = await _service.GetIceServersAsync("access-1", null);
 
             Assert.NotNull(result);
             _tokens.Verify(t => t.Refreshed(new CentralTokens("access-2", "refresh-2")), Times.Once);
@@ -138,7 +151,7 @@ namespace NordvikManager.Tests.Services
         {
             _central.Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
 
-            Assert.Null(await _service.GetIceServersAsync("access-1"));
+            Assert.Null(await _service.GetIceServersAsync("access-1", null));
             Assert.Single(_central.Requests);
             _tokens.Verify(t => t.Refreshed(It.IsAny<CentralTokens>()), Times.Never);
         }
