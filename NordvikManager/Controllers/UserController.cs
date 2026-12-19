@@ -169,6 +169,15 @@ namespace NordvikManager.Controllers
 
         [HttpGet]
         [Authorize]
+        [Route("central-profiles")]
+        public async Task<IActionResult> GetCentralProfiles(string? ids)
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.GetCentralProfiles(context, ids));
+        }
+
+        [HttpGet]
+        [Authorize]
         [Route("getplayers")]
         public async Task<IActionResult> GetPlayers(int page = 1, int count = 10)
         {

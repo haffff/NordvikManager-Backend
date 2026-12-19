@@ -270,6 +270,31 @@ namespace NordvikManager.Api.Endpoints
             return ApiResult.Ok(result);
         }
 
+        /// <summary>
+        /// The Central names (user name, nickname) of the server's players, for the player list,
+        /// asked of Central here: Central only answers pages on its own origins, and the GM's page
+        /// isn't one. <paramref name="ids"/> is comma-separated, at most
+        /// <see cref="ICentralServerService.MaxProfilesPerRequest"/>; unknown ids are left out.
+        /// 503 when Central can't be asked; the dialog then shows shortened ids.
+        /// </summary>
+        [ApiRoute("GET", "api/User/central-profiles")]
+        public async Task<ApiResult> GetCentralProfiles(ApiContext context, string? ids)
+        {
+            if (context.User?.IsLocalAdmin != true) return ApiResult.Unauthorized();
+
+            var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct().ToList();
+            if (list.Count == 0) return ApiResult.Ok(new { profiles = Array.Empty<object>() });
+            if (list.Count > ICentralServerService.MaxProfilesPerRequest || list.Any(id => id.Length > 100))
+                return ApiResult.BadRequest(new { error = $"At most {ICentralServerService.MaxProfilesPerRequest} ids of at most 100 characters." });
+
+            var profiles = await _centralServer.GetPublicProfilesAsync(list);
+            if (profiles == null)
+                return ApiResult.Status(503, new { error = "The Central Server didn't answer." });
+
+            return ApiResult.Ok(new { profiles = profiles.Select(p => new { id = p.Id, userName = p.UserName, nickname = p.Nickname }) });
+        }
+
         [ApiRoute("GET", "api/User/getbannedusers")]
         public async Task<ApiResult> GetBannedUsers(ApiContext context)
         {

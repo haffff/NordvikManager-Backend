@@ -18,6 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -97,6 +98,33 @@ namespace NordvikManager.Tests.Controllers
 
             Assert.IsType<OkObjectResult>(await controller.GetUserNameById("some-id"));
             Assert.IsType<NotFoundResult>(await controller.GetUserNameById("unknown"));
+        }
+
+        [Fact]
+        public async Task GetCentralProfiles_GivesCentralNames_ToTheLocalAdminOnly()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.GetPublicProfilesAsync(It.IsAny<IReadOnlyCollection<string>>()))
+                .ReturnsAsync(new List<CentralProfile> { new("a", "alice", "Ali") });
+
+            var ok = Assert.IsType<OkObjectResult>(await CreateController(central, contextUser: AdminUser()).GetCentralProfiles(" a, b,a,"));
+            Assert.Contains("alice", Newtonsoft.Json.JsonConvert.SerializeObject(ok.Value));
+            central.Verify(x => x.GetPublicProfilesAsync(It.Is<IReadOnlyCollection<string>>(ids => ids.Count == 2)));
+
+            Assert.IsType<UnauthorizedResult>(await CreateController(central, contextUser: RegularUser()).GetCentralProfiles("a"));
+        }
+
+        [Fact]
+        public async Task GetCentralProfiles_RefusesTooManyIds_And503sWhenCentralIsAway()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.GetPublicProfilesAsync(It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync((List<CentralProfile>?)null);
+            var controller = CreateController(central, contextUser: AdminUser());
+
+            var many = string.Join(",", System.Linq.Enumerable.Range(0, 101).Select(i => $"id{i}"));
+            Assert.IsType<BadRequestObjectResult>(await controller.GetCentralProfiles(many));
+            Assert.Equal(503, Assert.IsType<ObjectResult>(await controller.GetCentralProfiles("a")).StatusCode);
+            Assert.IsType<OkObjectResult>(await controller.GetCentralProfiles(""));
         }
 
         [Theory]
