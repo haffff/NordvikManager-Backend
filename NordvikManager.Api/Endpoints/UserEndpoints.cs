@@ -109,16 +109,17 @@ namespace NordvikManager.Api.Endpoints
         /// The ICE servers (STUN, and TURN with short-lived credentials) Central gives the
         /// caller, fetched here for the GM's browser: Central only answers pages on its own
         /// origins, and a GM server's page (localhost, a LAN address, its own domain) isn't one.
+        /// <paramref name="sessionId"/> is the game's Central session, which TURN credentials are for.
         /// 503 when Central can't be asked; the browser then asks Central itself, or uses STUN.
         /// </summary>
         [ApiRoute("GET", "api/User/ice-servers")]
-        public async Task<ApiResult> GetIceServers(ApiContext context)
+        public async Task<ApiResult> GetIceServers(ApiContext context, string? sessionId = null)
         {
             var token = await CentralTokenCookies.GetOrRefreshAsync(context, _centralServer);
             if (string.IsNullOrEmpty(token))
                 return ApiResult.Unauthorized(new { error = "No Central Server login. Please log in again." });
 
-            var result = await _centralServer.GetIceServersAsync(token);
+            var result = await _centralServer.GetIceServersAsync(token, sessionId);
             if (result == null)
                 return ApiResult.Status(503, new { error = "The Central Server didn't give ICE servers." });
 

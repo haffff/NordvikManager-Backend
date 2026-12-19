@@ -112,8 +112,12 @@ namespace NordvikManager.Services.Interfaces
 
         /// <summary>A registry addon's release file, which Central downloads (by key only) for a logged-in user.</summary>
         Task<byte[]> GetAddonPackageAsync(string centralToken, string key);
-        /// <summary>Fetches ICE servers (incl. TURN credentials) for the given Central user; null on failure.</summary>
-        Task<IceServersResult?> GetIceServersAsync(string centralToken);
+        /// <summary>
+        /// Fetches ICE servers for the given Central user; null on failure. TURN credentials come only
+        /// for a game the user is in: <paramref name="sessionId"/> names it (its Central session). Without
+        /// one, Central gives TURN only while it lets clients that name none have it.
+        /// </summary>
+        Task<IceServersResult?> GetIceServersAsync(string centralToken, string? sessionId);
         Task<string?> CreateSessionAsync(string centralToken, GameItemDTO session);
         /// <summary>
         /// Re-sends an existing session's listed details (name, descriptions, cover image,

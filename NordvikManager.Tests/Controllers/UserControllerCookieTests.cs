@@ -102,7 +102,7 @@ namespace NordvikManager.Tests.Controllers
         public async Task IceServers_AsksCentralWithTheRefreshedToken_AndLeavesOutEmptyCredentials()
         {
             _central.Setup(c => c.RefreshTokenAsync("old-refresh")).ReturnsAsync(new CentralTokens("new-access", "new-refresh"));
-            _central.Setup(c => c.GetIceServersAsync("new-access")).ReturnsAsync(new IceServersResult
+            _central.Setup(c => c.GetIceServersAsync("new-access", "session-1")).ReturnsAsync(new IceServersResult
             {
                 IceServers = new()
                 {
@@ -113,7 +113,7 @@ namespace NordvikManager.Tests.Controllers
             });
             var (controller, http) = Create(new User { Id = "u", UserName = "gm" }, refreshCookie: "old-refresh");
 
-            var ok = Assert.IsType<OkObjectResult>(await controller.GetIceServers());
+            var ok = Assert.IsType<OkObjectResult>(await controller.GetIceServers("session-1"));
 
             var json = Newtonsoft.Json.Linq.JObject.FromObject(ok.Value!);
             var servers = (Newtonsoft.Json.Linq.JArray)json["iceServers"]!;
@@ -132,14 +132,14 @@ namespace NordvikManager.Tests.Controllers
             var (controller, _) = Create(new User { Id = "u", UserName = "gm" });
 
             Assert.IsType<UnauthorizedObjectResult>(await controller.GetIceServers());
-            _central.Verify(c => c.GetIceServersAsync(It.IsAny<string>()), Times.Never);
+            _central.Verify(c => c.GetIceServersAsync(It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
         [Fact]
         public async Task IceServers_WhenCentralGivesNone_Is503()
         {
             _central.Setup(c => c.RefreshTokenAsync("old-refresh")).ReturnsAsync(new CentralTokens("new-access", "new-refresh"));
-            _central.Setup(c => c.GetIceServersAsync("new-access")).ReturnsAsync((IceServersResult?)null);
+            _central.Setup(c => c.GetIceServersAsync("new-access", It.IsAny<string?>())).ReturnsAsync((IceServersResult?)null);
             var (controller, _) = Create(new User { Id = "u", UserName = "gm" }, refreshCookie: "old-refresh");
 
             var result = Assert.IsAssignableFrom<ObjectResult>(await controller.GetIceServers());
