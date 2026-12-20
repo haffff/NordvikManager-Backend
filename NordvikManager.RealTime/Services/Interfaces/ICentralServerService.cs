@@ -7,6 +7,18 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Interfaces
 {
+    /// <summary>Central gave no verdict on a login; the message says why, for the login form.</summary>
+    public class CentralLoginUnavailableException : Exception
+    {
+        public CentralLoginUnavailableException(int statusCode, string message, Exception? inner = null) : base(message, inner)
+        {
+            StatusCode = statusCode;
+        }
+
+        /// <summary>What to answer the form with: Central's own status, or 503 when it can't be reached.</summary>
+        public int StatusCode { get; }
+    }
+
     /// <summary>
     /// Public metadata returned by the Central Server's /meta endpoint.
     /// Used to configure ICE servers and registration requirements without auth.
@@ -137,6 +149,11 @@ namespace NordvikManager.Services.Interfaces
         /// refuses, is unreachable, or is too old to know the route.
         /// </summary>
         Task<string?> GetSignalingTicketAsync(string centralToken, string sessionId);
+        /// <summary>
+        /// Logs in to Central; null when the name or password is wrong.
+        /// </summary>
+        /// <exception cref="CentralLoginUnavailableException">Central couldn't check them: too many
+        /// failed tries, too busy, or not reachable.</exception>
         Task<CentralLoginResult?> LoginAsync(string username, string password);
         /// <summary>
         /// Exchanges a Central Server refresh token for a new access token.
@@ -152,12 +169,16 @@ namespace NordvikManager.Services.Interfaces
         /// Registers a Central account. <paramref name="altcha"/> and <paramref name="honeypot"/>
         /// are what the register form sent for Central's signup guard, passed on unchanged.
         /// </summary>
-        Task<(bool success, string message)> RegisterAsync(string username, string? email, string password, string inviteCode, string? altcha, string? honeypot);
+        Task<(bool success, string message)> RegisterAsync(string? username, string? email, string? password, string? inviteCode, string? altcha, string? honeypot);
         /// <summary>
         /// Central's signup puzzle for the register form, as Central sent it; null when Central
         /// has none (its check is off, or it's older) or can't be reached.
         /// </summary>
         Task<System.Text.Json.JsonElement?> GetSignupChallengeAsync();
+        /// <summary>
+        /// False when Central says the invite code is bad. True too when Central can't be asked:
+        /// the form opens then, and registering tells.
+        /// </summary>
         Task<bool> CheckRegistrationKeyAsync(string key);
         Task<string?> GetUserNameAsync(string centralToken, string userId);
         /// <summary>

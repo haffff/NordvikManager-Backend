@@ -79,6 +79,20 @@ namespace NordvikManager.Tests.Controllers
         }
 
         [Fact]
+        public async Task Login_SaysWhy_WhenCentralGivesNoVerdict()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.LoginAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .ThrowsAsync(new CentralLoginUnavailableException(429, "Too many failed sign-in attempts."));
+            var controller = CreateController(central);
+
+            var result = Assert.IsType<ObjectResult>(await controller.Login(new LoginRequest { Username = "user", Password = "pass" }));
+
+            Assert.Equal(429, result.StatusCode);
+            Assert.Contains("Too many failed sign-in attempts.", result.Value!.ToString());
+        }
+
+        [Fact]
         public void CheckLogin_Logout_AndUserInfo_ReturnOk()
         {
             var controller = CreateController(contextUser: new User { UserName = "testuser", Email = "test@example.com", IsAdmin = false });
@@ -140,6 +154,17 @@ namespace NordvikManager.Tests.Controllers
             var result = await controller.Register(new RegisterRequest { Username = "user", Password = "pass", Email = "a@b.com", InviteCode = "code" });
 
             Assert.IsType(created ? typeof(OkObjectResult) : typeof(BadRequestObjectResult), result);
+        }
+
+        // MVC refuses a body without a non-nullable property before the action runs, with an
+        // answer the register form can't show. The email is optional, and so is the invite
+        // code on an open server.
+        [Fact]
+        public void RegisterRequest_RequiresNothingItself_CentralChecksTheFields()
+        {
+            var nullability = new System.Reflection.NullabilityInfoContext();
+            Assert.All(typeof(RegisterRequest).GetProperties(), property =>
+                Assert.Equal(System.Reflection.NullabilityState.Nullable, nullability.Create(property).WriteState));
         }
 
         // Central's signup guard: the answer to its puzzle and the hidden field go on as they came.
