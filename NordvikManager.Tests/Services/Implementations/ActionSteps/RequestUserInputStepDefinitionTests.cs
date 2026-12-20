@@ -155,6 +155,25 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
                 MakeStep(userName: "Alice", message: "Q", output: "ans", timeout: TimeSpan.FromMilliseconds(50))));
         }
 
+        // Time is up: the question is taken off the player's screen.
+        [Fact]
+        public async Task Timeout_ClosesTheQuestionOnThePlayersScreen()
+        {
+            var lobby = MakeLobby(out var inputHandler);
+            var conn = AddPlayer(lobby, "Alice", out _);
+            WebSocketCommand asked = null;
+            conn.Setup(c => c.SendMessageToPlayer(It.IsAny<object>()))
+                .Callback<object>(o => { if (o is WebSocketCommand { Command: "request_input" } c) asked = c; })
+                .ReturnsAsync(true);
+
+            await Assert.ThrowsAsync<ActionExitException>(() => _def.Execute(_mediator.Object, new Dictionary<string, object>(), lobby,
+                MakeStep(userName: "Alice", message: "Q", output: "ans", timeout: TimeSpan.FromMilliseconds(50))));
+
+            conn.Verify(c => c.SendMessageToPlayer(It.Is<WebSocketCommand>(m =>
+                m.Command == "request_closed" && m.InputToken == asked.InputToken && (string)m.Data["reason"] == "timeout")), Times.Once);
+            Assert.Empty(inputHandler);
+        }
+
         [Fact]
         public async Task Cancelled_StopsTheAction()
         {

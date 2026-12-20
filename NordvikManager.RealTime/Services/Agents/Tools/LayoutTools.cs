@@ -10,23 +10,12 @@ using NordvikManager.Application.Commands.Layouts.GetLayouts;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Services.Agents.Layouts;
 using NordvikManager.Services.Implementations.ActionSteps;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.WebSockets.Core;
 
 namespace NordvikManager.Services.Agents.Tools
 {
-    internal static class AgentLayouts
-    {
-        /// <summary>Everyone may read it (SEE), as the Layouts panel's share button does: else players can't load it.</summary>
-        public static Task ShareAsync(AgentToolContext context, Guid layoutId) =>
-            context.RunCommandAsync(WebSocketCommandNames.PermissionsUpdate, new JObject
-            {
-                ["id"] = layoutId,
-                ["entityType"] = "LayoutModel",
-                ["permissions"] = new JObject { [Guid.Empty.ToString()] = (int)Permission.Read },
-            });
-
-        public static JValue Id(Guid id) => new(id.ToString());
-    }
+    // Layouts for AIs. What changes is ILayoutService's (shared with the Layout step).
 
     public sealed class ListLayoutsTool : IAgentTool
     {
@@ -53,6 +42,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class CreateLayoutTool : IAgentTool
     {
+        private readonly ILayoutService layouts;
+
+        public CreateLayoutTool(ILayoutService layouts) => this.layouts = layouts;
+
         public string Name => "create_layout";
         public bool ChangesGame => true;
         public string Description =>
@@ -84,25 +77,9 @@ namespace NordvikManager.Services.Agents.Tools
             if (name.Length > 100)
                 throw new AgentToolException("\"name\" is at most 100 characters.");
             var spec = Spec(args);
-            if (context.Lobby == null)
-                throw new AgentToolException("The game isn't running: the GM has to start a session first.");
-            var view = await ActiveMap.BattleMapAsync(context.Mediator, context.Lobby, null, AgentArgs.Guid(args, "battleMapId")?.ToString());
-
-            string value;
-            try { value = LayoutBuilder.Build(spec, view?.Id, view?.MapId); }
-            catch (LayoutSpecException e) { throw new AgentToolException(e.Message); }
-
             var makeDefault = AgentArgs.Bool(args, "makeDefault");
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.LayoutAdd, new JObject
-            {
-                ["name"] = name,
-                ["value"] = value,
-                ["default"] = makeDefault,
-            });
-            var id = Guid.Parse(processed.Data!["id"]!.ToString());
             var shared = AgentArgs.Bool(args, "shareWithPlayers");
-            if (shared)
-                await AgentLayouts.ShareAsync(context, id);
+            var id = await layouts.CreateAsync(context.Game, name, spec, AgentArgs.Guid(args, "battleMapId"), makeDefault, shared);
             return AgentToolResult.Json(new { id, name, @default = makeDefault ? true : (bool?)null, shared = shared ? true : (bool?)null });
         }
 
@@ -135,6 +112,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class ApplyLayoutTool : IAgentTool
     {
+        private readonly ILayoutService layouts;
+
+        public ApplyLayoutTool(ILayoutService layouts) => this.layouts = layouts;
+
         public string Name => "apply_layout";
         public bool RunsGameOnly => true;
         public bool ChangesGame => true;
@@ -146,14 +127,17 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "layoutId", required: true)!.Value;
-            await AgentLayouts.ShareAsync(context, id);
-            await context.RunCommandAsync(WebSocketCommandNames.LayoutForceChange, AgentLayouts.Id(id));
+            await layouts.ApplyAsync(context.Game, id);
             return AgentToolResult.Ok("Everyone switched to the layout.");
         }
     }
 
     public sealed class SetDefaultLayoutTool : IAgentTool
     {
+        private readonly ILayoutService layouts;
+
+        public SetDefaultLayoutTool(ILayoutService layouts) => this.layouts = layouts;
+
         public string Name => "set_default_layout";
         public bool RunsGameOnly => true;
         public bool ChangesGame => true;
@@ -175,29 +159,24 @@ namespace NordvikManager.Services.Agents.Tools
                 var toDefault = text.Equals("default", StringComparison.OrdinalIgnoreCase);
                 if (!toDefault && !Guid.TryParse(text, out _))
                     throw new AgentToolException("\"layoutId\" must be a layout's id (list_layouts) or \"default\".");
-                await context.RunCommandAsync(WebSocketCommandNames.LayoutAssign, new JObject
-                {
-                    ["playerId"] = playerId,
-                    ["layoutId"] = toDefault ? null : text,
-                });
+                await layouts.AssignAsync(context.Game, playerId.Value, toDefault ? null : Guid.Parse(text));
                 return AgentToolResult.Ok(toDefault
                     ? "The player gets the game's default layout now."
                     : "The player gets that layout when they join.");
             }
 
             var id = AgentArgs.Guid(args, "layoutId", required: true)!.Value;
-            await context.RunCommandAsync(WebSocketCommandNames.LayoutUpdate, new JObject
-            {
-                ["id"] = id,
-                ["gameModelId"] = context.GameId,
-                ["default"] = true,
-            });
+            await layouts.SetDefaultAsync(context.Game, id);
             return AgentToolResult.Ok("It's the default layout now.");
         }
     }
 
     public sealed class DeleteLayoutTool : IAgentTool
     {
+        private readonly ILayoutService layouts;
+
+        public DeleteLayoutTool(ILayoutService layouts) => this.layouts = layouts;
+
         public string Name => "delete_layout";
         public bool ChangesGame => true;
         public string Description => "Deletes a layout. Needs Remove on it. Ask first unless the user clearly asked for it.";
@@ -208,7 +187,7 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "layoutId", required: true)!.Value;
-            await context.RunCommandAsync(WebSocketCommandNames.LayoutRemove, AgentLayouts.Id(id));
+            await layouts.DeleteAsync(context.Game, id);
             return AgentToolResult.Ok("Deleted.");
         }
     }

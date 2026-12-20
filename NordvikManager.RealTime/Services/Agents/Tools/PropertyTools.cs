@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Properties.GetProperties;
 using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -45,6 +46,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class SetPropertyTool : IAgentTool
     {
+        private readonly IPropertyService properties;
+
+        public SetPropertyTool(IPropertyService properties) => this.properties = properties;
+
         public string Name => "set_property";
         public string Description =>
             "Sets a property of an entity (an element, a card, a map, or \"game\"), adding it if it doesn't exist, " +
@@ -65,7 +70,7 @@ namespace NordvikManager.Services.Agents.Tools
             if (value.Length > MaxValueLength)
                 throw new AgentToolException($"The value is too long: at most {MaxValueLength} characters.");
 
-            var updated = await AgentProperties.SetAsync(context, parentId, name, value);
+            var updated = await AgentProperties.SetAsync(context, properties, parentId, name, value);
             return AgentToolResult.Ok(updated ? $"{name} set to {AgentJson.Clip(value, 100)}." : $"{name} added: {AgentJson.Clip(value, 100)}.");
         }
     }
@@ -79,15 +84,6 @@ namespace NordvikManager.Services.Agents.Tools
                 return context.GameId;
             return Guid.TryParse(text, out var id) ? id : throw new AgentToolException("\"parentId\" must be an id (a GUID) or \"game\".");
         }
-
-        /// <summary>The entity's property of that name, if the actor can see it.</summary>
-        public static async Task<NordvikManager.Application.DataTransferObjects.Game.PropertyDTO?> FindAsync(AgentToolContext context, Guid parentId, string name) =>
-            (await context.Mediator.Send(new GetPropertiesCommand
-            {
-                Player = context.Call.Actor,
-                ParentID = parentId,
-                PropertyName = name,
-            })).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
 
         /// <summary>The game's AI switches are a GM's to change, by hand, never an AI's; its map layers too (they have their own commands).</summary>
         public static void RefuseSwitch(AgentToolContext context, Guid parentId, string name)
@@ -105,23 +101,13 @@ namespace NordvikManager.Services.Agents.Tools
                     "To put an element on a layer, use update_element with the layer's name (list_layers).");
         }
 
-        /// <summary>Sets a property as the actor, adding it when missing; true when it existed. Protected ones are refused.</summary>
-        public static async Task<bool> SetAsync(AgentToolContext context, Guid parentId, string name, string value)
+        /// <summary>Sets a property as the actor (IPropertyService), adding it when missing; true when it existed. Protected ones are refused.</summary>
+        public static Task<bool> SetAsync(AgentToolContext context, IPropertyService properties, Guid parentId, string name, string value)
         {
             if (value.Length > SetPropertyTool.MaxValueLength)
                 throw new AgentToolException($"The value of \"{name}\" is too long: at most {SetPropertyTool.MaxValueLength} characters.");
             RefuseSwitch(context, parentId, name);
-            var existing = await FindAsync(context, parentId, name);
-            if (existing?.IsProtected == true)
-                throw new AgentToolException($"\"{name}\" is protected: only the game's actions set it.");
-
-            if (existing != null)
-                await context.RunCommandAsync(WebSocketCommandNames.PropertyUpdate,
-                    new JObject { ["id"] = existing.Id, ["parentID"] = parentId, ["name"] = name, ["value"] = value });
-            else
-                await context.RunCommandAsync(WebSocketCommandNames.PropertyAdd,
-                    new JObject { ["parentID"] = parentId, ["name"] = name, ["value"] = value });
-            return existing != null;
+            return properties.SetAsync(context.Game, parentId, name, value, new PropertyWrite { RefuseProtected = true });
         }
     }
 }

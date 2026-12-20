@@ -101,6 +101,21 @@ namespace NordvikManager.Tests.Controllers
             Assert.Equal(message, error);
         }
 
+        [Fact]
+        public async Task StartSession_ReturnsConflictWithCentralMessage_WhenCentralRefusesTheGame()
+        {
+            _mediator.Setup(m => m.Send(It.IsAny<GetGameCentralSessionIdCommand>(), It.IsAny<CancellationToken>()))
+                     .ReturnsAsync((string?)null);
+            _mediator.Setup(m => m.Send(It.IsAny<GetGameSessionDetailsCommand>(), It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(new GetGameSessionDetailsResult { Name = "Game" });
+            _central.Setup(c => c.CreateSessionAsync(It.IsAny<string>(), It.IsAny<GameItemDTO>()))
+                    .ThrowsAsync(new CentralGameRefusedException("An account can have 20 games."));
+
+            var conflict = Assert.IsType<ConflictObjectResult>(await CreateController().StartSession(_gameId));
+
+            Assert.Equal("An account can have 20 games.", conflict.Value!.GetType().GetProperty("error")!.GetValue(conflict.Value));
+        }
+
         // Players read the cover image from the Central Server's session list, before
         // any WebRTC connection exists, so it has to go along when the session is made.
         [Fact]

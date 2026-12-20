@@ -33,5 +33,16 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [Description("Whisper: send only to this player (name / ID / %variable%). The message is not stored in chat history. " +
                      "Leave empty to post to everyone.")]
         public string? Player { get; set; }
+
+        [UIType("action")]
+        [Description("Name of an action to offer as a button under the message (e.g. 'dnd5e/roll_damage'). Leave empty for no button. Whoever clicks it runs the action, if they may.")]
+        public string? FollowUpActionName { get; set; }
+
+        [Description("Label shown on the follow-up button. Supports %variable% substitution.")]
+        public string? FollowUpActionLabel { get; set; }
+
+        [UIType("textarea")]
+        [Description("Arguments baked into the follow-up button, sent as-is when clicked. One 'name=value' per line, supports %variable% substitution.")]
+        public string? FollowUpActionArgs { get; set; }
     }
 }

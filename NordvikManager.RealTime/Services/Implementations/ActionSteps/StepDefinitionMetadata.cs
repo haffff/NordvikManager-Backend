@@ -37,14 +37,24 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                         Name = y.Name,
                         Type = y.GetCustomAttribute<UITypeAttribute>()?.Type ?? y.PropertyType.Name,
                         Description = y.GetCustomAttribute<DescriptionAttribute>()?.Description,
-                        ConditionField = y.GetCustomAttribute<ShowIfAttribute>()?.Field,
-                        ConditionValue = y.GetCustomAttribute<ShowIfAttribute>()?.Value,
+                        ConditionField = y.GetCustomAttributes<ShowIfAttribute>().FirstOrDefault()?.Field,
+                        ConditionValue = y.GetCustomAttributes<ShowIfAttribute>().FirstOrDefault()?.Value,
+                        Conditions = Conditions(y),
                         IsOutput = y.GetCustomAttribute<VariableOutputAttribute>() != null,
                         Deferred = deferred.Contains(y.Name, StringComparer.OrdinalIgnoreCase),
                         Output = Shape(y.GetCustomAttribute<VariableOutputAttribute>()),
                         Default = y.GetCustomAttribute<DefaultValueAttribute>()?.Value,
+                        Options = y.GetCustomAttribute<OptionsAttribute>()?.Values,
                     }).ToArray()
             };
+        }
+
+        private static ArgumentCondition[]? Conditions(PropertyInfo property)
+        {
+            var conditions = property.GetCustomAttributes<ShowIfAttribute>()
+                .Select(c => new ArgumentCondition { Field = c.Field, Value = c.Value })
+                .ToArray();
+            return conditions.Length > 0 ? conditions : null;
         }
 
         private static OutputShape? Shape(VariableOutputAttribute? output) => output == null ? null : new OutputShape

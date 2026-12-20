@@ -1,16 +1,11 @@
-using NordvikManager.Application.Commands.Properties.GetProperty;
-using NordvikManager.Application.DataTransferObjects;
-using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
-using NordvikManager.Domain.Enums;
 using NordvikManager.Infrastructure.Interfaces;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
-using NordvikManager.WebSockets;
+using NordvikManager.Services.Interfaces;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -20,10 +15,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
     public class SetPropertyStepDefinition : IActionStepDefinition
     {
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IPropertyService properties;
 
-        public SetPropertyStepDefinition(IServiceScopeFactory scopeFactory)
+        public SetPropertyStepDefinition(IServiceScopeFactory scopeFactory, IPropertyService properties)
         {
             _scopeFactory = scopeFactory;
+            this.properties = properties;
         }
 
         public string Name => "Set Property";
@@ -49,53 +46,9 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             var entityName = await DetectEntityNameAsync(dbContext, parentGuid, gameLobby.GameId)
                 ?? throw new ActionProcessException($"SetProperty: no entity with ID '{parentGuid}' found in the current game.");
 
-            await SetAsync(mediator, gameLobby, parentGuid, entityName, stepData.PropertyName, stepData.PropertyValue, stepData.Protected);
-        }
-
-        /// <summary>
-        /// Creates or updates one property through the lobby (so clients get the broadcast and
-        /// property hooks fire). Shared with SetPropertiesStepDefinition. A protected property
-        /// (or one asked to be) stays protected; its value never goes out to clients.
-        /// </summary>
-        internal static async Task SetAsync(IMediator mediator, GameLobby gameLobby, Guid parentGuid, string entityName, string name, string value, bool isProtected = false)
-        {
-            var getCmd = new GetPropertyCommand()
-            {
-                Name = name,
-                ParentID = parentGuid,
-                Player = gameLobby.SystemPlayer,
-            };
-
-            PropertyDTO property;
-            try
-            {
-                (_, property) = await mediator.Send(getCmd);
-            }
-            catch (ResourceNotFoundException)
-            {
-                // Property doesn't exist yet for this parent — create it.
-                await gameLobby.HandleCommand(gameLobby.SystemPlayer, new WebSocketCommand()
-                {
-                    Command = "property_add",
-                    Data = JObject.FromObject(new PropertyDTO()
-                    {
-                        Name = name,
-                        ParentID = parentGuid,
-                        Value = value,
-                        EntityName = entityName,
-                        IsProtected = isProtected,
-                    })
-                });
-                return;
-            }
-
-            property.Value = value;
-            property.IsProtected = property.IsProtected || isProtected;
-            await gameLobby.HandleCommand(gameLobby.SystemPlayer, new WebSocketCommand()
-            {
-                Command = "property_update",
-                Data = JObject.FromObject(property)
-            });
+            // A protected property (or one asked to be) stays protected; its value never goes out to clients.
+            await properties.SetAsync(GameCall.AsSystem(mediator, gameLobby), parentGuid, stepData.PropertyName, stepData.PropertyValue,
+                new PropertyWrite { EntityName = entityName, Protect = stepData.Protected });
         }
 
         internal static async Task<string?> DetectEntityNameAsync(IDbContext db, Guid id, Guid gameId)

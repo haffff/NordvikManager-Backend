@@ -15,6 +15,7 @@ using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.Tasks;
@@ -42,13 +43,21 @@ namespace NordvikManager.Api.Endpoints
         [ApiRoute("POST", "api/User/Login", Anonymous = true)]
         public async Task<ApiResult> Login(ApiContext context, Models.LoginRequest loginData)
         {
-            var centralResult = await _centralServer.LoginAsync(loginData.Username, loginData.Password);
+            CentralLoginResult? centralResult;
+            try
+            {
+                centralResult = await _centralServer.LoginAsync(loginData.Username!, loginData.Password!);
+            }
+            catch (CentralLoginUnavailableException e)
+            {
+                return ApiResult.Status(e.StatusCode, new { error = e.Message });
+            }
             if (centralResult == null)
-                return ApiResult.Unauthorized("Wrong credentials");
+                return ApiResult.Unauthorized(new { error = "Wrong username or password." });
 
             var isBanned = await _mediator.Send(new CheckUserBannedCommand { CentralUserId = centralResult.UserId });
             if (isBanned)
-                return ApiResult.Unauthorized("User is banned from this server");
+                return ApiResult.Unauthorized(new { error = "You are banned from this server." });
 
             // Issue a LOCAL JWT signed with this GM Backend's own secret.
             // The Central Server's JWT_SECRET is never used or stored here.
@@ -102,6 +111,33 @@ namespace NordvikManager.Api.Endpoints
             context.Refreshed(tokens);
 
             return ApiResult.Ok(new { refreshed = true, accessToken = tokens.AccessToken });
+        }
+
+        /// <summary>
+        /// The ICE servers (STUN, and TURN with short-lived credentials) Central gives the
+        /// caller, fetched here for the GM's browser: Central only answers pages on its own
+        /// origins, and a GM server's page (localhost, a LAN address, its own domain) isn't one.
+        /// <paramref name="sessionId"/> is the game's Central session, which TURN credentials are for.
+        /// 503 when Central can't be asked; the browser then asks Central itself, or uses STUN.
+        /// </summary>
+        [ApiRoute("GET", "api/User/ice-servers")]
+        public async Task<ApiResult> GetIceServers(ApiContext context, string? sessionId = null)
+        {
+            var token = await CentralTokenCookies.GetOrRefreshAsync(context, _centralServer);
+            if (string.IsNullOrEmpty(token))
+                return ApiResult.Unauthorized(new { error = "No Central Server login. Please log in again." });
+
+            var result = await _centralServer.GetIceServersAsync(token, sessionId);
+            if (result == null)
+                return ApiResult.Status(503, new { error = "The Central Server didn't give ICE servers." });
+
+            return ApiResult.Ok(new
+            {
+                iceServers = result.IceServers.Select(s => s.Username == null
+                    ? (object)new { urls = s.Urls }
+                    : new { urls = s.Urls, username = s.Username, credential = s.Credential }),
+                ttl = result.Ttl,
+            });
         }
 
         [ApiRoute("GET", "api/User/UserInfo")]
@@ -241,6 +277,31 @@ namespace NordvikManager.Api.Endpoints
 
             var result = await _mediator.Send(new GetLocalPlayersCommand { Page = page, Count = count });
             return ApiResult.Ok(result);
+        }
+
+        /// <summary>
+        /// The Central names (user name, nickname) of the server's players, for the player list,
+        /// asked of Central here: Central only answers pages on its own origins, and the GM's page
+        /// isn't one. <paramref name="ids"/> is comma-separated, at most
+        /// <see cref="ICentralServerService.MaxProfilesPerRequest"/>; unknown ids are left out.
+        /// 503 when Central can't be asked; the dialog then shows shortened ids.
+        /// </summary>
+        [ApiRoute("GET", "api/User/central-profiles")]
+        public async Task<ApiResult> GetCentralProfiles(ApiContext context, string? ids)
+        {
+            if (context.User?.IsLocalAdmin != true) return ApiResult.Unauthorized();
+
+            var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct().ToList();
+            if (list.Count == 0) return ApiResult.Ok(new { profiles = Array.Empty<object>() });
+            if (list.Count > ICentralServerService.MaxProfilesPerRequest || list.Any(id => id.Length > 100))
+                return ApiResult.BadRequest(new { error = $"At most {ICentralServerService.MaxProfilesPerRequest} ids of at most 100 characters." });
+
+            var profiles = await _centralServer.GetPublicProfilesAsync(list);
+            if (profiles == null)
+                return ApiResult.Status(503, new { error = "The Central Server didn't answer." });
+
+            return ApiResult.Ok(new { profiles = profiles.Select(p => new { id = p.Id, userName = p.UserName, nickname = p.Nickname }) });
         }
 
         [ApiRoute("GET", "api/User/getbannedusers")]

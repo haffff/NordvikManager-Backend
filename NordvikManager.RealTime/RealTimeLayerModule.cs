@@ -23,10 +23,12 @@ namespace NordvikManager
             services.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
             services.AddScoped<ILobbyService, LobbyService>();
             services.AddSingleton<IPlaybackService, PlaybackService>();
+            RegisterGameServices(services);
             services.AddScoped<IActionProcessingService, ActionProcessingService>();
             services.AddSingleton<ILobbyRegistry, LobbyRegistry>();
             services.AddSingleton<ISignalingService, SignalingService>();
             services.AddSingleton<IWebRTCSessionService, WebRTCSessionService>();
+            services.AddSingleton<WebRTC.Traffic.ITrafficMeters, WebRTC.Traffic.TrafficMeters>();
             services.AddSingleton<IAgentToolCatalog, AgentToolCatalog>();
             services.AddSingleton<IAssistantService, AssistantService>();
 
@@ -40,6 +42,22 @@ namespace NordvikManager
                 if (type.IsClass && !type.IsAbstract && type.GetInterface(nameof(IAgentTool)) != null)
                     services.AddSingleton(typeof(IAgentTool), type);
             }
+        }
+
+        /// <summary>
+        /// The game services the action steps and the AI tools share (one per kind of thing, as
+        /// <see cref="IPlaybackService"/>): what a step or a tool does to the game is written once.
+        /// </summary>
+        public static void RegisterGameServices(IServiceCollection services)
+        {
+            services.AddSingleton<IMapService, MapService>();
+            services.AddSingleton<IElementService, ElementService>();
+            services.AddSingleton<ICardService, CardService>();
+            services.AddSingleton<IPropertyService, PropertyService>();
+            services.AddSingleton<ITurnOrderService, TurnOrderService>();
+            services.AddSingleton<IFolderService, FolderService>();
+            services.AddSingleton<ITemplateService, TemplateService>();
+            services.AddSingleton<ILayoutService, LayoutService>();
         }
     }
 }

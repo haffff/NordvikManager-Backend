@@ -8,9 +8,13 @@ namespace NordvikManager.Application.DataTransferObjects
     public class RegistryAddonDto
     {
         public string? Key { get; set; }
+        /// <summary>Shipped with the server (BuiltInAddons), not from the registry: installed and updated from the server's copy.</summary>
+        public bool BuiltIn { get; set; }
         public string? Name { get; set; }
         public string? Description { get; set; }
         public string? Version { get; set; }
+        /// <summary>The lowest NordvikManager version it works on (info.json "minAppVersion"); null: any.</summary>
+        public string? MinAppVersion { get; set; }
         public string? Author { get; set; }
         public string? License { get; set; }
         public string? RepositoryUrl { get; set; }

@@ -7,6 +7,32 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Interfaces
 {
+    /// <summary>Central gave no verdict on a login; the message says why, for the login form.</summary>
+    public class CentralLoginUnavailableException : Exception
+    {
+        public CentralLoginUnavailableException(int statusCode, string message, Exception? inner = null) : base(message, inner)
+        {
+            StatusCode = statusCode;
+        }
+
+        /// <summary>What to answer the form with: Central's own status, or 503 when it can't be reached.</summary>
+        public int StatusCode { get; }
+    }
+
+    /// <summary>
+    /// Central refuses to list this user's game (email not confirmed, too many games, ...); the
+    /// message says what to do, for the GM. <see cref="Reason"/> is Central's short code for it.
+    /// </summary>
+    public class CentralGameRefusedException : Exception
+    {
+        public CentralGameRefusedException(string message, string? reason = null) : base(message)
+        {
+            Reason = reason;
+        }
+
+        public string? Reason { get; }
+    }
+
     /// <summary>
     /// Public metadata returned by the Central Server's /meta endpoint.
     /// Used to configure ICE servers and registration requirements without auth.
@@ -63,6 +89,9 @@ namespace NordvikManager.Services.Interfaces
     /// <summary>A refreshed Central access token and the refresh token that replaces the old one.</summary>
     public record CentralTokens(string AccessToken, string? RefreshToken);
 
+    /// <summary>What anyone may see of a Central account (Central's GET api/user/profiles).</summary>
+    public record CentralProfile(string Id, string UserName, string? Nickname);
+
     /// <summary>What re-sending a session's details to Central came to.</summary>
     public enum CentralSessionUpdate
     {
@@ -109,8 +138,14 @@ namespace NordvikManager.Services.Interfaces
 
         /// <summary>A registry addon's release file, which Central downloads (by key only) for a logged-in user.</summary>
         Task<byte[]> GetAddonPackageAsync(string centralToken, string key);
-        /// <summary>Fetches ICE servers (incl. TURN credentials) for the given Central user; null on failure.</summary>
-        Task<IceServersResult?> GetIceServersAsync(string centralToken);
+        /// <summary>
+        /// Fetches ICE servers for the given Central user; null on failure. TURN credentials come only
+        /// for a game the user is in: <paramref name="sessionId"/> names it (its Central session). Without
+        /// one, Central gives TURN only while it lets clients that name none have it.
+        /// </summary>
+        Task<IceServersResult?> GetIceServersAsync(string centralToken, string? sessionId);
+        /// <summary>Lists a game on Central; its session id, or null when that failed.</summary>
+        /// <exception cref="CentralGameRefusedException">Central refuses this user's game and says why.</exception>
         Task<string?> CreateSessionAsync(string centralToken, GameItemDTO session);
         /// <summary>
         /// Re-sends an existing session's listed details (name, descriptions, cover image,
@@ -130,6 +165,11 @@ namespace NordvikManager.Services.Interfaces
         /// refuses, is unreachable, or is too old to know the route.
         /// </summary>
         Task<string?> GetSignalingTicketAsync(string centralToken, string sessionId);
+        /// <summary>
+        /// Logs in to Central; null when the name or password is wrong.
+        /// </summary>
+        /// <exception cref="CentralLoginUnavailableException">Central couldn't check them: too many
+        /// failed tries, too busy, or not reachable.</exception>
         Task<CentralLoginResult?> LoginAsync(string username, string password);
         /// <summary>
         /// Exchanges a Central Server refresh token for a new access token.
@@ -145,14 +185,25 @@ namespace NordvikManager.Services.Interfaces
         /// Registers a Central account. <paramref name="altcha"/> and <paramref name="honeypot"/>
         /// are what the register form sent for Central's signup guard, passed on unchanged.
         /// </summary>
-        Task<(bool success, string message)> RegisterAsync(string username, string? email, string password, string inviteCode, string? altcha, string? honeypot);
+        Task<(bool success, string message)> RegisterAsync(string? username, string? email, string? password, string? inviteCode, string? altcha, string? honeypot);
         /// <summary>
         /// Central's signup puzzle for the register form, as Central sent it; null when Central
         /// has none (its check is off, or it's older) or can't be reached.
         /// </summary>
         Task<System.Text.Json.JsonElement?> GetSignupChallengeAsync();
+        /// <summary>
+        /// False when Central says the invite code is bad. True too when Central can't be asked:
+        /// the form opens then, and registering tells.
+        /// </summary>
         Task<bool> CheckRegistrationKeyAsync(string key);
         Task<string?> GetUserNameAsync(string centralToken, string userId);
+        /// <summary>
+        /// The public profiles of Central accounts (at most <see cref="MaxProfilesPerRequest"/>; ids that
+        /// aren't accounts are left out), for the player list; null when Central can't be asked.
+        /// </summary>
+        Task<List<CentralProfile>?> GetPublicProfilesAsync(IReadOnlyCollection<string> userIds) => Task.FromResult<List<CentralProfile>?>(null);
+        /// <summary>Most ids Central answers in one api/user/profiles request.</summary>
+        const int MaxProfilesPerRequest = 100;
         Task<object?> GetInvitesAsync(string centralToken, int page);
         Task<string?> GenerateInviteAsync(string centralToken, int hours);
         Task<bool> DeleteInviteAsync(string centralToken, string key);

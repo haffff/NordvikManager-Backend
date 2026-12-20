@@ -18,6 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -78,6 +79,20 @@ namespace NordvikManager.Tests.Controllers
         }
 
         [Fact]
+        public async Task Login_SaysWhy_WhenCentralGivesNoVerdict()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.LoginAsync(It.IsAny<string>(), It.IsAny<string>()))
+                .ThrowsAsync(new CentralLoginUnavailableException(429, "Too many failed sign-in attempts."));
+            var controller = CreateController(central);
+
+            var result = Assert.IsType<ObjectResult>(await controller.Login(new LoginRequest { Username = "user", Password = "pass" }));
+
+            Assert.Equal(429, result.StatusCode);
+            Assert.Contains("Too many failed sign-in attempts.", result.Value!.ToString());
+        }
+
+        [Fact]
         public void CheckLogin_Logout_AndUserInfo_ReturnOk()
         {
             var controller = CreateController(contextUser: new User { UserName = "testuser", Email = "test@example.com", IsAdmin = false });
@@ -99,6 +114,33 @@ namespace NordvikManager.Tests.Controllers
             Assert.IsType<NotFoundResult>(await controller.GetUserNameById("unknown"));
         }
 
+        [Fact]
+        public async Task GetCentralProfiles_GivesCentralNames_ToTheLocalAdminOnly()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.GetPublicProfilesAsync(It.IsAny<IReadOnlyCollection<string>>()))
+                .ReturnsAsync(new List<CentralProfile> { new("a", "alice", "Ali") });
+
+            var ok = Assert.IsType<OkObjectResult>(await CreateController(central, contextUser: AdminUser()).GetCentralProfiles(" a, b,a,"));
+            Assert.Contains("alice", Newtonsoft.Json.JsonConvert.SerializeObject(ok.Value));
+            central.Verify(x => x.GetPublicProfilesAsync(It.Is<IReadOnlyCollection<string>>(ids => ids.Count == 2)));
+
+            Assert.IsType<UnauthorizedResult>(await CreateController(central, contextUser: RegularUser()).GetCentralProfiles("a"));
+        }
+
+        [Fact]
+        public async Task GetCentralProfiles_RefusesTooManyIds_And503sWhenCentralIsAway()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(x => x.GetPublicProfilesAsync(It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync((List<CentralProfile>?)null);
+            var controller = CreateController(central, contextUser: AdminUser());
+
+            var many = string.Join(",", System.Linq.Enumerable.Range(0, 101).Select(i => $"id{i}"));
+            Assert.IsType<BadRequestObjectResult>(await controller.GetCentralProfiles(many));
+            Assert.Equal(503, Assert.IsType<ObjectResult>(await controller.GetCentralProfiles("a")).StatusCode);
+            Assert.IsType<OkObjectResult>(await controller.GetCentralProfiles(""));
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
@@ -112,6 +154,17 @@ namespace NordvikManager.Tests.Controllers
             var result = await controller.Register(new RegisterRequest { Username = "user", Password = "pass", Email = "a@b.com", InviteCode = "code" });
 
             Assert.IsType(created ? typeof(OkObjectResult) : typeof(BadRequestObjectResult), result);
+        }
+
+        // MVC refuses a body without a non-nullable property before the action runs, with an
+        // answer the register form can't show. The email is optional, and so is the invite
+        // code on an open server.
+        [Fact]
+        public void RegisterRequest_RequiresNothingItself_CentralChecksTheFields()
+        {
+            var nullability = new System.Reflection.NullabilityInfoContext();
+            Assert.All(typeof(RegisterRequest).GetProperties(), property =>
+                Assert.Equal(System.Reflection.NullabilityState.Nullable, nullability.Create(property).WriteState));
         }
 
         // Central's signup guard: the answer to its puzzle and the hidden field go on as they came.

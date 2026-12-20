@@ -105,7 +105,7 @@ namespace NordvikManager.Services.Agents
             {
                 result = await tool.RunAsync(context, args);
             }
-            catch (AgentToolException e)
+            catch (Exception e) when (e is AgentToolException or GameRefusedException)
             {
                 result = AgentToolResult.Error(e.Message);
             }

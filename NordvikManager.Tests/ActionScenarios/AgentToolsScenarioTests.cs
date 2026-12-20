@@ -45,6 +45,10 @@ namespace NordvikManager.Tests.ActionScenarios
         private readonly List<(PlayerDTO To, WebSocketCommand Command)> sent = new();
         private readonly Guid gameId = Guid.NewGuid();
         private readonly PlayerDTO gm, player;
+        // How a connected player answers an action's delete question (DeleteConfirmation): Yes, so
+        // tests that delete through actions run on; null leaves it unanswered (as a closed tab).
+        private string? deleteAnswer = NordvikManager.Services.Implementations.ActionSteps.DeleteConfirmation.Yes;
+        private readonly List<(PlayerDTO To, string Message)> deleteQuestions = new();
 
         public AgentToolsScenarioTests()
         {
@@ -73,6 +77,7 @@ namespace NordvikManager.Tests.ActionScenarios
             collection.AddSingleton<IAssistantService, AssistantService>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
             collection.AddSingleton<IPlaybackService, NordvikManager.Services.Implementations.PlaybackService>();
+            NordvikManager.RealTimeLayerModule.RegisterGameServices(collection);
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly
                 .GetType("NordvikManager.Services.Implementations.ActionProcessingService")!);
             foreach (var type in typeof(GameLobby).Assembly.GetTypes().Where(t => !t.IsAbstract && t.IsClass))
@@ -137,9 +142,25 @@ namespace NordvikManager.Tests.ActionScenarios
         {
             var connection = new Mock<IPlayerConnection>();
             connection.Setup(c => c.SendMessageToPlayer(It.IsAny<object>()))
-                .Callback<object>(m => { if (m is WebSocketCommand c) lock (sent) sent.Add((who, c)); })
+                .Callback<object>(m =>
+                {
+                    if (m is not WebSocketCommand c)
+                        return;
+                    lock (sent) sent.Add((who, c));
+                    AnswerDeleteQuestion(who, c);
+                })
                 .ReturnsAsync(true);
             return connection.Object;
+        }
+
+        private void AnswerDeleteQuestion(PlayerDTO who, WebSocketCommand c)
+        {
+            if (c.Command != "request_input" || c.InputToken is not { } token
+                || c.Data?["message"]?.ToString() is not { } message || !message.Contains("is about to delete"))
+                return;
+            lock (deleteQuestions) deleteQuestions.Add((who, message));
+            if (deleteAnswer != null && lobby.ActionProcessingService.InputHandler.TryRemove(token, out var pending))
+                pending.TrySetResult(new WebSocketCommand { Data = deleteAnswer });
         }
 
         private Task<AgentToolResult> Run(PlayerDTO actor, string tool, object? args = null) =>

@@ -88,6 +88,16 @@ namespace NordvikManager.Controllers
             return HttpContext.Respond(context, endpoints.GetUserInfo(context));
         }
 
+        /// <summary>The caller's ICE servers from Central, for the GM's browser (see UserEndpoints.GetIceServers).</summary>
+        [Authorize]
+        [HttpGet]
+        [Route("ice-servers")]
+        public async Task<IActionResult> GetIceServers(string? sessionId = null)
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.GetIceServers(context, sessionId));
+        }
+
         [Authorize]
         [HttpGet]
         [Route("GetUserNameById")]
@@ -155,6 +165,15 @@ namespace NordvikManager.Controllers
         {
             var context = HttpContext.ToApiContext();
             return HttpContext.Respond(context, await endpoints.SaveKeyboardBindings(context, bindings));
+        }
+
+        [HttpGet]
+        [Authorize]
+        [Route("central-profiles")]
+        public async Task<IActionResult> GetCentralProfiles(string? ids)
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.GetCentralProfiles(context, ids));
         }
 
         [HttpGet]

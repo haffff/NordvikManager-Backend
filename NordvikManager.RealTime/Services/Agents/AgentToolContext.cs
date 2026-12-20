@@ -42,25 +42,18 @@ namespace NordvikManager.Services.Agents
         /// Runs a lobby command as the actor, exactly as if their client sent it, and turns the
         /// outcome into a result: a refusal (no permission, wrong arguments) is an error with its reason.
         /// </summary>
-        public async Task<WebSocketCommand> RunCommandAsync(string command, JToken? data, Action<WebSocketCommand>? configure = null)
-        {
-            if (Lobby == null)
-                throw new AgentToolException("The game isn't running: the GM has to start a session first.");
+        public Task<WebSocketCommand> RunCommandAsync(string command, JToken? data, Action<WebSocketCommand>? configure = null) =>
+            Game.RunAsync(command, data, configure);
 
-            var message = new WebSocketCommand { Command = command, Data = data, FromAgent = true };
-            configure?.Invoke(message);
-            var processed = await Lobby.HandleCommand(Call.Actor, message);
+        private GameCall? game;
 
-            if (processed.Command?.StartsWith(WebSocketCommandNames.ErrorGeneric, StringComparison.Ordinal) == true)
-            {
-                var reason = processed.Data?.Type == JTokenType.String ? processed.Data.ToString() : processed.Result?.ToString();
-                throw new AgentToolException(string.IsNullOrWhiteSpace(reason) ? "The game refused this." : reason);
-            }
-            var result = processed.Result?.ToString();
-            // "NoChange": the game already was as asked, which is no failure.
-            if (result != null && result != WebSocketCommandNames.ResultOk && result != WebSocketCommandNames.ResultPass && result != ResultNoChange)
-                throw new AgentToolException($"The game refused this: {result}.");
-            return processed;
-        }
+        /// <summary>
+        /// The tool's player in the running game, for the game services the action steps share
+        /// (IMapService, IElementService, ...). Their refusals (<see cref="GameRefusedException"/>)
+        /// reach the model as error results, as <see cref="AgentToolException"/> does.
+        /// </summary>
+        public GameCall Game => game ??= Lobby == null
+            ? throw new AgentToolException("The game isn't running: the GM has to start a session first.")
+            : new GameCall(Mediator, Lobby, Call.Actor, fromAgent: true);
     }
 }

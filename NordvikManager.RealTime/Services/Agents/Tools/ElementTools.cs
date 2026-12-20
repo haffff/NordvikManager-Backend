@@ -5,15 +5,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Newtonsoft.Json.Linq;
-using NordvikManager.Application.Commands.Actions.BuildToken;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
-    /// <summary>Puts a token on a map, built as the client builds one when a card is dropped (and the Spawn Token step).</summary>
+    /// <summary>Puts a token on a map, built as the client builds one when a card is dropped (IElementService, as the Spawn Token step).</summary>
     public sealed class CreateTokenTool : IAgentTool
     {
+        private readonly IElementService elements;
+
+        public CreateTokenTool(IElementService elements) => this.elements = elements;
+
         public string Name => "create_token";
         public bool ChangesGame => true;
         public string Description =>
@@ -40,42 +42,17 @@ namespace NordvikManager.Services.Agents.Tools
             var top = AgentArgs.Number(args, "top", required: true)!.Value;
             var mapId = await AgentMaps.ResolveAsync(context, args);
 
-            BuiltToken built;
-            try
-            {
-                built = await context.Mediator.Send(new BuildTokenCommand
-                {
-                    GameId = context.GameId,
-                    Player = context.Call.Actor,
-                    MapId = mapId,
-                    CardId = cardId,
-                    Token = string.IsNullOrWhiteSpace(token) ? null : token,
-                    Image = string.IsNullOrWhiteSpace(image) ? null : image,
-                    X = left,
-                    Y = top,
-                });
-            }
-            catch (ArgumentException e)
-            {
-                throw new AgentToolException(e.Message);
-            }
-
-            // The same payload as SpawnTokenStepDefinition: the token marks make it a token for the client.
-            var processed = await context.RunCommandAsync(WebSocketCommandNames.ElementAdd, new JObject
-            {
-                ["object"] = built.Object.ToString(Newtonsoft.Json.Formatting.None),
-                ["mapId"] = mapId,
-                ["layer"] = (int)built.Object["layer"]!,
-                ["properties"] = new JArray(
-                    new JObject { ["name"] = "tokenSize", ["value"] = built.Size.ToString() },
-                    new JObject { ["name"] = "isToken", ["value"] = "true" }),
-            });
-            return AgentToolResult.Json(new { id = processed.Data?["id"]?.ToString(), mapId, left, top, size = built.Size });
+            var (id, size) = await elements.SpawnTokenAsync(context.Game, mapId, new TokenSource(cardId, token, image, left, top));
+            return AgentToolResult.Json(new { id, mapId, left, top, size });
         }
     }
 
     public sealed class UpdateElementTool : IAgentTool
     {
+        private readonly IElementService elements;
+
+        public UpdateElementTool(IElementService elements) => this.elements = elements;
+
         public string Name => "update_element";
         public bool ChangesGame => true;
         public string Description =>
@@ -96,33 +73,22 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "elementId", required: true)!.Value;
-            var shape = new JObject();
-            foreach (var name in new[] { "left", "top", "angle" })
-                if (AgentArgs.Number(args, name) is { } value)
-                    shape[name] = value;
-            if (AgentArgs.Number(args, "scale") is { } scale)
+            var changes = new ElementChanges
             {
-                if (scale <= 0 || scale > 50)
-                    throw new AgentToolException("\"scale\" must be above 0 and at most 50.");
-                shape["scaleX"] = scale;
-                shape["scaleY"] = scale;
-            }
-            if (AgentArgs.String(args, "text") is { } text)
-                shape["text"] = text;
-            if (Has(args, "visible"))
-                shape["visible"] = AgentArgs.Bool(args, "visible", true);
-
-            var data = new JObject { ["id"] = id, ["object"] = shape.ToString(Newtonsoft.Json.Formatting.None) };
-            if (Has(args, "isPublic"))
-                data["isPublic"] = AgentArgs.Bool(args, "isPublic");
+                Left = AgentArgs.Number(args, "left"),
+                Top = AgentArgs.Number(args, "top"),
+                Angle = AgentArgs.Number(args, "angle"),
+                Scale = AgentArgs.Number(args, "scale"),
+                Text = AgentArgs.String(args, "text"),
+                Visible = Has(args, "visible") ? AgentArgs.Bool(args, "visible", true) : null,
+                IsPublic = Has(args, "isPublic") ? AgentArgs.Bool(args, "isPublic") : null,
+            };
             if (AgentArgs.String(args, "layer") is { } layerName)
-            {
-                data["layer"] = AgentLayers.Resolve(await AgentLayers.ReadAsync(context), layerName);
-            }
-            if (shape.Count == 0 && data.Count == 2)
+                changes.Layer = AgentLayers.Resolve(await AgentLayers.ReadAsync(context), layerName);
+            if (changes.IsEmpty)
                 throw new AgentToolException("Nothing to change: give at least one of left, top, angle, scale, text, visible, isPublic, layer.");
 
-            await context.RunCommandAsync(WebSocketCommandNames.ElementUpdate, data);
+            await elements.UpdateAsync(context.Game, id, changes);
             return AgentToolResult.Ok("Updated.");
         }
 
@@ -132,6 +98,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class DeleteElementTool : IAgentTool
     {
+        private readonly IElementService elements;
+
+        public DeleteElementTool(IElementService elements) => this.elements = elements;
+
         public string Name => "delete_element";
         public bool ChangesGame => true;
         public string Description =>
@@ -144,7 +114,7 @@ namespace NordvikManager.Services.Agents.Tools
         public async Task<AgentToolResult> RunAsync(AgentToolContext context, JsonElement args)
         {
             var id = AgentArgs.Guid(args, "elementId", required: true)!.Value;
-            await context.RunCommandAsync(WebSocketCommandNames.ElementRemove, new JObject { ["id"] = id });
+            await elements.DeleteAsync(context.Game, id);
             return AgentToolResult.Ok("Removed.");
         }
     }

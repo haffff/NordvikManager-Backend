@@ -37,4 +37,4 @@ Options
 --no-browser                   don't open the browser on start
 "OpenBrowser": false           the same, set in appsettings.json
 
-Help: https://nordvikmanager.pl/user-guide
+Help: https://nordvikmanager.xyz/user-guide

@@ -5,10 +5,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.Map.GetMap;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -87,6 +86,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class MoveElementTool : IAgentTool
     {
+        private readonly IElementService elements;
+
+        public MoveElementTool(IElementService elements) => this.elements = elements;
+
         public string Name => "move_element";
         public string Description =>
             "Moves an element (e.g. your token) to a position on its map, in map pixels (left/top as list_elements " +
@@ -103,10 +106,7 @@ namespace NordvikManager.Services.Agents.Tools
             var left = AgentArgs.Number(args, "left", required: true)!.Value;
             var top = AgentArgs.Number(args, "top", required: true)!.Value;
 
-            // The same minified shape a client's drag sends (and the Move Element action step).
-            await context.RunCommandAsync(WebSocketCommandNames.ElementUpdate,
-                new JObject { ["id"] = id, ["object"] = JsonConvert.SerializeObject(new { left, top }) },
-                message => message.Action = "drag");
+            await elements.MoveAsync(context.Game, id, left, top);
             return AgentToolResult.Ok($"Moved to {left}, {top}.");
         }
     }

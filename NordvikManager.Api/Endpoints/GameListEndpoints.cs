@@ -220,28 +220,49 @@ namespace NordvikManager.Api.Endpoints
 
             addGameCommand.User = user;
 
-            var gameId = await mediator.Send(addGameCommand);
-
-            if (gameId == null)
-                return ApiResult.BadRequest();
-
+            // Central first: when it refuses the game, none is made here either. When it can't be
+            // reached, the game is still made and gets its session on the first start.
             string? centralSessionId = null;
             var centralToken = await GetOrRefreshCentralTokenAsync(context);
             if (!string.IsNullOrEmpty(centralToken))
             {
-                centralSessionId = await _centralServerService.CreateSessionAsync(
-                    centralToken,
-                    new GameItemDTO
-                    {
-                        Name = addGameCommand.Name,
-                        ShortDescription = addGameCommand.Summary,
-                        LongDescription = addGameCommand.Description,
-                        Image = addGameCommand.Image,
-                        PasswordRequired = addGameCommand.PasswordRequired,
-                        Password = addGameCommand.Password,
-                        IsPublic = addGameCommand.IsPublic
-                    });
+                try
+                {
+                    centralSessionId = await _centralServerService.CreateSessionAsync(
+                        centralToken,
+                        new GameItemDTO
+                        {
+                            Name = addGameCommand.Name,
+                            ShortDescription = addGameCommand.Summary,
+                            LongDescription = addGameCommand.Description,
+                            Image = addGameCommand.Image,
+                            PasswordRequired = addGameCommand.PasswordRequired,
+                            Password = addGameCommand.Password,
+                            IsPublic = addGameCommand.IsPublic
+                        });
+                }
+                catch (CentralGameRefusedException ex)
+                {
+                    return ApiResult.Conflict(new { error = ex.Message, code = ex.Reason });
+                }
+            }
 
+            Guid? gameId = null;
+            try
+            {
+                gameId = await mediator.Send(addGameCommand);
+            }
+            finally
+            {
+                if (gameId == null && centralSessionId != null)
+                    await _centralServerService.DeleteSessionAsync(centralToken!, centralSessionId);
+            }
+
+            if (gameId == null)
+                return ApiResult.BadRequest();
+
+            if (!string.IsNullOrEmpty(centralToken))
+            {
                 if (centralSessionId != null)
                 {
                     await mediator.Send(new SetGameCentralSessionCommand
@@ -291,7 +312,15 @@ namespace NordvikManager.Api.Endpoints
                 return ApiResult.BadRequest(new { error = "No CentralToken cookie. Please log in to the Central Server first." });
 
             // A new session (with the game's password); the one it replaces is deleted on Central.
-            var central = await new CentralSessionSync(mediator, _centralServerService).ReplaceAsync(gameId, centralToken);
+            CentralSessionResult central;
+            try
+            {
+                central = await new CentralSessionSync(mediator, _centralServerService).ReplaceAsync(gameId, centralToken);
+            }
+            catch (CentralGameRefusedException ex)
+            {
+                return ApiResult.Conflict(new { error = ex.Message, code = ex.Reason });
+            }
             if (central.Details == null)
                 return ApiResult.NotFound(new { error = "Game not found." });
 
@@ -419,39 +448,8 @@ namespace NordvikManager.Api.Endpoints
             return ApiResult.Ok(result);
         }
 
-        /// <summary>
-        /// Returns the current CentralToken if still valid (> 1 min remaining).
-        /// If expired, silently refreshes using the stored CentralRefreshToken cookie
-        /// and updates the cookie before returning the new value.
-        /// Returns null only if no token and no refresh token are available.
-        /// </summary>
-        private async Task<string?> GetOrRefreshCentralTokenAsync(ApiContext context)
-        {
-            var token = context.ReadCookie("CentralToken");
-
-            if (!string.IsNullOrEmpty(token))
-            {
-                var handler = new JwtSecurityTokenHandler();
-                if (handler.CanReadToken(token))
-                {
-                    var jwt = handler.ReadJwtToken(token);
-                    if (jwt.ValidTo > DateTime.UtcNow.AddMinutes(1))
-                        return token;
-                }
-            }
-
-            // Token missing or expired — attempt silent refresh.
-            var refreshToken = context.ReadCookie("CentralRefreshToken");
-            if (string.IsNullOrEmpty(refreshToken))
-                return null;
-
-            var tokens = await _centralServerService.RefreshTokenAsync(refreshToken);
-            if (tokens == null)
-                return null;
-
-            context.Refreshed(tokens);
-            return tokens.AccessToken;
-        }
+        private Task<string?> GetOrRefreshCentralTokenAsync(ApiContext context) =>
+            CentralTokenCookies.GetOrRefreshAsync(context, _centralServerService);
     }
 
 }

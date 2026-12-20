@@ -16,7 +16,7 @@ namespace NordvikManager.Services.Agents.Tools
     // The game's playlists (music) and soundboards for AIs: what's there, in which folder, and
     // what's playing; playing, pausing and skipping music, and playing sounds. Those panels are
     // the GM's, so only who runs the game sees and plays them. Playing goes through the same
-    // playback service as the panels and the Play Playlist steps, so everyone hears it alike.
+    // playback service as the panels and the Playlist step, so everyone hears it alike.
 
     public sealed class ListPlaylistsTool : IAgentTool
     {

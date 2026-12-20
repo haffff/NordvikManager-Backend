@@ -5,10 +5,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Newtonsoft.Json.Linq;
 using NordvikManager.Application.Commands.BattleMap;
 using NordvikManager.Application.Commands.TurnOrder;
-using NordvikManager.WebSockets.Core;
+using NordvikManager.Services.Interfaces;
 
 namespace NordvikManager.Services.Agents.Tools
 {
@@ -62,6 +61,10 @@ namespace NordvikManager.Services.Agents.Tools
 
     public sealed class EndTurnTool : IAgentTool
     {
+        private readonly ITurnOrderService turnOrder;
+
+        public EndTurnTool(ITurnOrderService turnOrder) => this.turnOrder = turnOrder;
+
         public string Name => "end_turn";
         public string Description =>
             "Ends the current turn and moves to the next one. A player may end their own turn; " +
@@ -78,8 +81,8 @@ namespace NordvikManager.Services.Agents.Tools
             if (!order.CanEdit && !order.CanEndTurn)
                 throw new AgentToolException("It isn't your turn, and you may not advance the order.");
 
-            var command = order.CanEdit ? WebSocketCommandNames.TurnOrderAdvance : WebSocketCommandNames.TurnOrderEndTurn;
-            await context.RunCommandAsync(command, new JObject { ["mapId"] = mapId });
+            await turnOrder.ChangeAsync(context.Game, mapId,
+                new TurnOrderCommand { Operation = order.CanEdit ? TurnOrderOperation.Advance : TurnOrderOperation.EndTurn });
 
             var after = await context.Mediator.Send(new GetTurnOrderCommand { GameId = context.GameId, MapId = mapId, Player = context.Call.Actor });
             var next = after?.Entries.FirstOrDefault(e => e.Id == after.CurrentEntryId)?.Name;

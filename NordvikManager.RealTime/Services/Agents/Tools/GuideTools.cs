@@ -33,7 +33,7 @@ namespace NordvikManager.Services.Agents.Tools
             ".nm_chatMessage, .nm_chatMessage_own, .nm_chatInput, .nm_list, .nm_dlistitem, .nm_label, .nm_container, .nm_dialog.\n\n" +
             "Limits: url() may point only at data: URIs or this game's materials (anything else is dropped), @import is ignored, " +
             "the battle map is a canvas (CSS can't reach it), and cards keep their own look unless their template opts in. " +
-            "A theme that breaks the screen: open the game with ?nostyles. All variables: https://nordvikmanager.pl/user-guide/custom-styling";
+            "A theme that breaks the screen: open the game with ?nostyles. All variables: https://nordvikmanager.xyz/user-guide/custom-styling";
 
         public static readonly string Layouts =
             "# Layout specs (create_layout)\n" +

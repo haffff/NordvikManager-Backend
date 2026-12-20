@@ -62,6 +62,11 @@ namespace NordvikManager.WebRTC
         private readonly ConcurrentDictionary<string, TaskCompletionSource<IPeerConnection?>> _peerReadySignals = new();
         // The lobby connection each peer opened, so a peer going away removes exactly that one.
         private readonly PeerLobbyConnections _lobbyConnections;
+        // Each game's traffic counts, while a GM records them (none in tests that don't ask).
+        private readonly Traffic.ITrafficMeters? _trafficMeters;
+
+        private Traffic.TrafficTap? TapFor(Guid gameId, PlayerDTO player) =>
+            _trafficMeters == null ? null : new Traffic.TrafficTap(_trafficMeters.For(gameId), player.Id, player.Name);
 
         public WebRTCSessionService(
             ISignalingService signaling,
@@ -71,8 +76,10 @@ namespace NordvikManager.WebRTC
             IServiceScopeFactory serviceScopeFactory,
             IConfiguration configuration,
             IPeerConnectionFactory peerFactory,
-            ILogger<WebRTCSessionService> logger)
+            ILogger<WebRTCSessionService> logger,
+            Traffic.ITrafficMeters? trafficMeters = null)
         {
+            _trafficMeters = trafficMeters;
             _signaling = signaling;
             _lobbyRegistry = lobbyRegistry;
             _apiDispatcher = apiDispatcher;
@@ -99,7 +106,7 @@ namespace NordvikManager.WebRTC
         {
             // TURN credentials last TURN_TTL_SECONDS (Central default 24h) and are refreshed on every session start;
             // the Central token is short-lived, so they can't be re-fetched later from signaling callbacks.
-            var result = await _centralServerService.GetIceServersAsync(centralToken);
+            var result = await _centralServerService.GetIceServersAsync(centralToken, centralSessionId);
             _iceServers = IceServerMapper.ToIceServers(result, _fallbackIceServers);
             if (result != null)
             {
@@ -372,12 +379,12 @@ namespace NordvikManager.WebRTC
                             return false;
                         }
 
-                        connection = new WebRTCPlayerConnection(dataChannel, logger: _logger);
+                        connection = new WebRTCPlayerConnection(dataChannel, logger: _logger) { Tap = TapFor(gameId, response.Player) };
                         playerEntry = await LobbyConnectionHelper.ConnectPlayerAsync(lobby, response.Player, connection);
                     }
                     else
                     {
-                        connection = new WebRTCPlayerConnection(dataChannel, logger: _logger);
+                        connection = new WebRTCPlayerConnection(dataChannel, logger: _logger) { Tap = TapFor(gameId, playerEntry) };
                         // Also when they left a moment ago: the join is then a new one.
                         playerEntry = await LobbyConnectionHelper.ConnectPlayerAsync(lobby, playerEntry, connection);
                     }
@@ -433,6 +440,7 @@ namespace NordvikManager.WebRTC
                         return;
 
                     var text = Encoding.UTF8.GetString(data);
+                    var chunkCount = 1;
 
                     // Reassemble chunked messages before any other processing.
                     if (ChunkEnvelope.TryParse(data, out var chunk))
@@ -444,6 +452,7 @@ namespace NordvikManager.WebRTC
                                 args.SocketId, chunk.Index, chunk.Total);
                         if (outcome != ChunkAssembler.Outcome.Complete)
                             return;
+                        chunkCount = chunk.Total;
                         try
                         {
                             text = ChunkEnvelope.Decode(assembled!);
@@ -458,10 +467,14 @@ namespace NordvikManager.WebRTC
                     // Check if this is a tunneled REST request
                     if (TryParseApiRequest(text, out var apiRequest))
                     {
+                        connection.Tap?.IncomingApi(apiRequest!, text, chunkCount);
                         if (WebRTCHeartbeat.ReplyFor(apiRequest!) is { } heartbeatReply)
                         {
                             if (dataChannel.IsOpen)
+                            {
                                 dataChannel.Send(heartbeatReply);
+                                connection.Tap?.OutgoingRaw(Traffic.TrafficTap.HeartbeatKind, heartbeatReply);
+                            }
                             return;
                         }
                         _ = _apiDispatcher.DispatchAsync(apiRequest!, playerEntry, gameId, connection);
@@ -469,6 +482,7 @@ namespace NordvikManager.WebRTC
                     }
 
                     // Otherwise route as a real-time game command
+                    connection.Tap?.IncomingCommand(text, chunkCount);
                     if (_lobbyRegistry.Games.TryGetValue(gameId, out var lobby))
                         _ = HandleCommandInOrderAsync(lobby, playerEntry, text);
                 }

@@ -73,6 +73,28 @@ namespace NordvikManager.Application.UnitTests.Services.Actions
             Assert.Equal("Hello World %missing%", await Resolve("Hello %name% %missing%", vars));
         }
 
+        // %% is a percent sign: text that must keep a token (a token's fabric object pasted into
+        // a step, whose bars read %hp%) writes it doubled.
+        [Theory]
+        [InlineData("FromTo(%%hp%%, %%maxhp%%)", "FromTo(%hp%, %maxhp%)")]
+        [InlineData("100%%", "100%")]
+        [InlineData("%%%hp%", "%7")]
+        [InlineData("%hp%%hp%", "77")]
+        [InlineData("50% off", "50% off")]
+        public async Task DoubledPercent_IsAPercentSign_NotAToken(string raw, string expected)
+        {
+            var vars = new Dictionary<string, object> { ["hp"] = 7, ["maxhp"] = 10 };
+
+            Assert.Equal(expected, await Resolve(raw, vars));
+            Assert.Equal(expected, ActionTokenResolver.ResolveVariables(raw, vars));
+        }
+
+        [Fact]
+        public async Task DoubledPercent_KeepsAQueryOut()
+        {
+            Assert.Equal("%q:card[Goblin].hp%", await Resolve("%%q:card[Goblin].hp%%"));
+        }
+
         // One form for variables: a dot or [n] reaches inside, objects and lists come out as JSON.
         [Fact]
         public async Task Path_ReachesInsideAVariable()

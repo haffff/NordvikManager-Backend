@@ -36,7 +36,10 @@ namespace NordvikManager.Application.Commands.TreeEntry.GetTreeEntries
 
             await mediator.Send(connectTreeEntriesCommand, cancellationToken);
 
+            // Read fresh: an action runs several steps in one scope, and the lobby changes
+            // the tree in another, so entries this context tracked from an earlier read are stale.
             var game = dbContext.Games
+                .AsNoTrackingWithIdentityResolution()
                 .IncludeTree(request.EntityType)
                 .FirstOrDefault(x => request.GameId == x.Id);
 

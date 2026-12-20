@@ -22,6 +22,12 @@ namespace NordvikManager.Services.Implementations.ActionBody.Data
         [System.ComponentModel.Description("Menu to add the item to: pick a built-in menu, or type the Menu Id of a toolbar dropdown made with Add Toolbar Button. " +
             "Empty = the Game menu. Right-click menus pass what was clicked as variables: 'battlemap_add' (map > Add) and 'battlemap' (empty map space) " +
             "give battleMapId and position, 'battlemap_element' (a token/element) also elementId, 'cards_item' (a card in the Cards panel) gives cardId. " +
+            "More: 'materials_item' (resourceId, mimeType), 'maps_item' (mapId), 'playlists_item' (playlistId), 'playlists_playing' (playlistId, resourceId), " +
+            "'soundboards_item' (soundboardId), 'soundboard_sound' (soundboardId, resourceId), 'templates_item' (templateId), 'views_item' (viewId, viewKey), " +
+            "'battlemaps_item' (battleMapId, mapId), 'turnorder_entry' (mapId, entryId, elementId), 'players_item' (targetPlayerId), " +
+            "'chat_message' (messageId, authorId), 'properties_item' (parentId, propertyName, propertyValue). " +
+            "A folder in a panel's tree: 'cards_folder', 'materials_folder', 'maps_folder', 'playlists_folder', 'soundboards_folder', 'templates_folder', 'views_folder' " +
+            "(folderId, folderName, itemIds). " +
             "Players can open these menus too, so check permissions in the action (Require Permission).")]
         public string Location { get; set; }
 

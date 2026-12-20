@@ -90,6 +90,9 @@
         public const string SettingsGame = "settings_game";
         public const string SettingsMap = "settings_map";
         public const string SettingsPlayer = "settings_player";
+        /// <summary>Your own "don't ask again" answers to an action's delete question, in this game (DeleteConfirmHandler).</summary>
+        public const string DeleteConfirmList = "delete_confirm_list";
+        public const string DeleteConfirmForget = "delete_confirm_forget";
 
         //Tree
         public const string TreeUpdate = "tree_update";
@@ -152,6 +155,10 @@
         public const string CmdActionTrace = "action_trace";
         public const string CmdDebugActionResponse = "debug_action_response";
         public const string CmdInputValue = "input_value";
+        /// <summary>To a player: a question an action asked them (by input token) is taken back; data { reason }: timeout or stopped.</summary>
+        public const string CmdRequestClosed = "request_closed";
+        /// <summary>To the player who started an action: it didn't run or didn't finish; data { action, outcome, message }.</summary>
+        public const string CmdActionEnded = "action_ended";
 
         // Passthrough preview commands
         public const string CmdPreviewStart = "preview_start";

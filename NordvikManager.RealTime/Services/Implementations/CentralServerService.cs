@@ -127,12 +127,14 @@ namespace NordvikManager.Services.Implementations
             catch { return null; }
         }
 
-        public async Task<IceServersResult?> GetIceServersAsync(string centralToken)
+        public async Task<IceServersResult?> GetIceServersAsync(string centralToken, string? sessionId)
         {
             try
             {
                 var response = await SendAuthenticatedAsync(centralToken,
-                    client => client.GetAsync($"{_centralServerUrl}/api/ice-servers"));
+                    client => client.GetAsync(string.IsNullOrEmpty(sessionId)
+                        ? $"{_centralServerUrl}/api/ice-servers"
+                        : $"{_centralServerUrl}/api/ice-servers?sessionId={Uri.EscapeDataString(sessionId)}"));
                 if (!response.IsSuccessStatusCode) return null;
 
                 var json = await response.Content.ReadAsStringAsync();
@@ -161,13 +163,15 @@ namespace NordvikManager.Services.Implementations
             {
                 var response = await SendAuthenticatedAsync(centralToken,
                     client => client.PostAsync($"{_centralServerUrl}/api/gamelist/addgame", content));
+                var json = await response.Content.ReadAsStringAsync();
+                if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict or HttpStatusCode.TooManyRequests
+                    && CentralError(json) is { Length: > 0 } reason)
+                    throw new CentralGameRefusedException(reason, JObject.Parse(json)["code"]?.ToString());
                 if (!response.IsSuccessStatusCode) return null;
 
-                var json = await response.Content.ReadAsStringAsync();
-                var result = JObject.Parse(json);
-                return result["id"]?.Value<string>();
+                return JObject.Parse(json)["id"]?.Value<string>();
             }
-            catch
+            catch (Exception e) when (e is not CentralGameRefusedException)
             {
                 return null;
             }
@@ -317,6 +321,8 @@ namespace NordvikManager.Services.Implementations
             }
         }
 
+        private const string CentralUnreachable = "The central server can't be reached. Check the internet connection of this GM server and try again.";
+
         public async Task<CentralLoginResult?> LoginAsync(string username, string password)
         {
             var client = _httpClientFactory.CreateClient();
@@ -330,15 +336,16 @@ namespace NordvikManager.Services.Implementations
             }
             catch (Exception e)
             {
-                // Log the exception (in real code, use a logging framework)
                 Console.WriteLine($"Error connecting to Central Server: {e.Message}");
-
-                return null;
+                throw new CentralLoginUnavailableException(503, CentralUnreachable, e);
             }
 
-            if (!response.IsSuccessStatusCode) return null;
-
             var json = await response.Content.ReadAsStringAsync();
+            // 400: a field Central wouldn't look up (too long, say), so no such login either.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest) return null;
+            if (!response.IsSuccessStatusCode)
+                throw new CentralLoginUnavailableException((int)response.StatusCode, CentralError(json) ?? "The central server couldn't check your login. Please try again in a moment.");
+
             var body2 = JObject.Parse(json);
 
             // The body has it (a browser-wasm host can't read Set-Cookie); the cookie is the
@@ -363,16 +370,17 @@ namespace NordvikManager.Services.Implementations
             };
         }
 
-        public async Task<(bool success, string message)> RegisterAsync(string username, string? email, string password, string inviteCode, string? altcha, string? honeypot)
+        public async Task<(bool success, string message)> RegisterAsync(string? username, string? email, string? password, string? inviteCode, string? altcha, string? honeypot)
         {
             var client = _httpClientFactory.CreateClient();
             var body = JsonConvert.SerializeObject(new
             {
-                UserName = username,
+                // Missing as empty: Central then says which one is required.
+                UserName = username ?? "",
                 email,
-                password,
-                confirmPassword = password,
-                inviteCode,
+                password = password ?? "",
+                confirmPassword = password ?? "",
+                inviteCode = inviteCode ?? "",
                 altcha,
                 nmTrapField = honeypot,
             });
@@ -385,12 +393,13 @@ namespace NordvikManager.Services.Implementations
             }
             catch (Exception ex)
             {
-                return (false, ex.Message);
+                Console.WriteLine($"Error connecting to Central Server: {ex.Message}");
+                return (false, CentralUnreachable);
             }
 
             var json = await response.Content.ReadAsStringAsync();
             if (response.IsSuccessStatusCode)
-                return (true, "User created successfully!");
+                return (true, RegisteredMessage(json));
 
             try
             {
@@ -400,6 +409,25 @@ namespace NordvikManager.Services.Implementations
             catch
             {
                 return (false, "Registration failed");
+            }
+        }
+
+        // An email given counts only once its owner opens the link Central mails to it.
+        private static string RegisteredMessage(string json)
+        {
+            const string ready = "Your account is ready.";
+            try
+            {
+                var answer = JObject.Parse(json);
+                var pending = answer["pendingEmail"]?.Value<string>();
+                if (string.IsNullOrEmpty(pending)) return ready;
+                return answer["mailSent"]?.Value<bool>() == false
+                    ? $"{ready} {pending} still needs confirming, but no mail can be sent to it today. Ask for one later on your account page."
+                    : $"{ready} We sent a mail to {pending}: open its link to confirm the address.";
+            }
+            catch (JsonException)
+            {
+                return ready;
             }
         }
 
@@ -425,11 +453,11 @@ namespace NordvikManager.Services.Implementations
             try
             {
                 var response = await client.GetAsync($"{_centralServerUrl}/api/user/CheckRegistrationKey?key={Uri.EscapeDataString(key)}");
-                return response.IsSuccessStatusCode;
+                return response.StatusCode != HttpStatusCode.BadRequest;
             }
             catch
             {
-                return false;
+                return true;
             }
         }
 
@@ -444,6 +472,29 @@ namespace NordvikManager.Services.Implementations
                 var json = await response.Content.ReadAsStringAsync();
                 var result = JObject.Parse(json);
                 return result["userName"]?.Value<string>();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public async Task<List<CentralProfile>?> GetPublicProfilesAsync(IReadOnlyCollection<string> userIds)
+        {
+            if (userIds.Count == 0) return new List<CentralProfile>();
+            var client = _httpClientFactory.CreateClient();
+            try
+            {
+                var ids = string.Join(",", userIds.Select(Uri.EscapeDataString));
+                var response = await client.GetAsync($"{_centralServerUrl}/api/user/profiles?ids={ids}");
+                if (!response.IsSuccessStatusCode) return null;
+
+                var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+                return (json["profiles"] as JArray ?? new JArray())
+                    .OfType<JObject>()
+                    .Where(p => p["id"] != null && p["userName"] != null)
+                    .Select(p => new CentralProfile(p["id"]!.ToString(), p["userName"]!.ToString(), p["nickname"]?.Type == JTokenType.String ? p["nickname"]!.ToString() : null))
+                    .ToList();
             }
             catch
             {

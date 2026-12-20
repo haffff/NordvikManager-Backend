@@ -2,23 +2,15 @@ using NordvikManager.Application.Services.Implementations.ChatTemplates;
 using NordvikManager.Services.Implementations.ActionBody.Data;
 using NordvikManager.Services.Implementations.ActionSteps;
 using System.Linq;
-using System.Reflection;
 using Xunit;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Covers the "Roll Damage"-style follow-up action button added to RollDice's chat
-    // broadcast. BuildFollowUpActions is private/static — invoked via reflection rather
-    // than exercising the full Execute -> GameLobby.HandleCommand -> chat_push pipeline,
-    // since only the args-parsing logic is new/untested here.
+    // Covers the "Roll Damage"-style button of RollDice and SendChat messages (FollowUpActions).
     public class RollDiceStepDefinitionTests
     {
         private static ActionItemTemplate[] BuildFollowUpActions(RollDiceStepData stepData)
-        {
-            var method = typeof(RollDiceStepDefinition).GetMethod(
-                "BuildFollowUpActions", BindingFlags.NonPublic | BindingFlags.Static);
-            return (ActionItemTemplate[])method.Invoke(null, new object[] { stepData });
-        }
+            => FollowUpActions.Build(stepData.FollowUpActionName, stepData.FollowUpActionLabel, stepData.FollowUpActionArgs);
 
         [Fact]
         public void BuildFollowUpActions_NoFollowUpActionName_ReturnsNull()

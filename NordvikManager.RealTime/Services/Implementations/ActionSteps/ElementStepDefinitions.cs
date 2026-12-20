@@ -1,13 +1,8 @@
-using NordvikManager.Application.Commands.BattleMap;
 using NordvikManager.Application.Exceptions;
-using NordvikManager.Domain.Enums;
+using NordvikManager.Services.Interfaces;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionBody.Data;
-using NordvikManager.WebSockets;
-using NordvikManager.WebSockets.Core;
 using MediatR;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,148 +11,101 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Implementations.ActionSteps
 {
-    // Server-side map/element steps. Each goes through GameLobby.HandleCommand as the system
-    // player — the same path a client uses — so permissions, persistence, broadcasts and
-    // hooks behave exactly as for a manual change, and no connected client is required.
-
-    public class MoveElementStepDefinition : IActionStepDefinition
+    /// <summary>
+    /// Adds a shape or text to a map, changes, moves or deletes an element. What it does to the game is
+    /// IElementService's (shared with the AI's element tools), run as the System player through the
+    /// lobby, as a client's change is: everyone sees it and the hooks fire.
+    /// </summary>
+    public class ElementStepDefinition : IActionStepDefinition
     {
-        public string Name => "Move Element";
-        public string Value => "MoveElement";
-        public IReadOnlyList<string> Keywords => new[] { "move", "teleport", "push", "token" };
-        public string Category => "Map";
-        public string Description => "Moves an element (e.g. a token) to a new position; clients animate it like a drag. " +
-            "Also fires Element Updated / Element Moved hooks — an action on those hooks that moves the same element will loop.";
-        public string? Summary => "Move {ElementId} to {X}, {Y}";
-        public Type DataType => typeof(MoveElementStepData);
+        public const string Step = "Element";
+        private const int MapLayer = -100;
 
-        public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
-        {
-            var stepData = step.Data.ToObject<MoveElementStepData>();
-            var elementId = ElementStepHelper.ParseGuid("MoveElement", "ElementId", stepData.ElementId);
-            var x = ElementStepHelper.ParseNumber("MoveElement", "X", stepData.X);
-            var y = ElementStepHelper.ParseNumber("MoveElement", "Y", stepData.Y);
+        private readonly IElementService elements;
 
-            // Same minified shape the client sends for a drag (DTOConverter.ConvertToDTOMinified).
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ElementUpdate,
-                Action = "drag",
-                Data = new JObject
-                {
-                    ["id"] = elementId,
-                    ["object"] = JsonConvert.SerializeObject(new { left = x, top = y }),
-                },
-            }, "MoveElement");
-        }
-    }
+        public ElementStepDefinition(IElementService elements) => this.elements = elements;
 
-    public class UpdateElementStepDefinition : IActionStepDefinition
-    {
-        private const string Step = "UpdateElement";
-
-        public string Name => "Update Element";
+        public string Name => "Element";
         public string Value => Step;
-        public IReadOnlyList<string> Keywords => new[] { "rotate", "resize", "scale", "hide", "show", "recolour", "color", "text", "layer", "token", "change element" };
+        public IReadOnlyList<string> Keywords => new[] { "draw", "shape", "circle", "wall", "area", "zone", "text on map", "add to map",
+            "move", "teleport", "push", "rotate", "resize", "scale", "hide", "show", "recolour", "color", "layer", "token", "remove", "delete" };
         public string Category => "Map";
-        public string Description => "Changes an element (a token, shape, picture or text): position, rotation, size, colour, text, " +
-            "whether it shows, who may see it, its layer. Only the fields given change. For a plain move players see " +
-            "glide, use Move Element. Also fires Element Updated — an action on that hook that updates the same element will loop.";
-        public string? Summary => "Update {ElementId}";
-        public Type DataType => typeof(UpdateElementStepData);
+        public string Description => "Adds a circle, rectangle, line, cone, text or picture (an image material, not a token) to a map, saved like one a player drew or dropped (e.g. a wall of fire); " +
+            "changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; " +
+            "moves one, which players see glide; or deletes one. For a shape that only shows for a while, use Show Marker. " +
+            "Update and Move fire Element Updated / Element Moved: an action on those hooks that changes the same element will loop.";
+        public string? Summary => "{Operation} element[ {Shape} at {At}][ toward {Toward}][ {ElementId}][ to {X}, {Y}][ → {Output}]";
+        public Type DataType => typeof(ElementStepData);
 
         public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
         {
-            var data = step.Data.ToObject<UpdateElementStepData>()!;
-            var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId);
+            var data = step.Data.ToObject<ElementStepData>() ?? new ElementStepData();
+            var operation = StepOperation.Parse(Step, data.Operation, "Add", "Update", "Move", "Delete");
+            var call = GameCall.AsSystem(mediator, gameLobby);
 
-            // Only the keys given: the server merges them into the element (as the update_element tool sends).
-            var shape = new JObject();
-            if (Given(data.X)) shape["left"] = ElementStepHelper.ParseNumber(Step, "X", data.X!);
-            if (Given(data.Y)) shape["top"] = ElementStepHelper.ParseNumber(Step, "Y", data.Y!);
-            if (Given(data.Angle)) shape["angle"] = ElementStepHelper.ParseNumber(Step, "Angle", data.Angle!);
-            if (Given(data.Scale))
+            switch (operation)
             {
-                var scale = ElementStepHelper.ParseNumber(Step, "Scale", data.Scale!);
-                if (scale <= 0 || scale > 50)
-                    throw new ActionProcessException($"{Step}: 'Scale' must be above 0 and at most 50 (was {data.Scale}).");
-                shape["scaleX"] = scale;
-                shape["scaleY"] = scale;
+                case "Add":
+                {
+                    var mapId = await ActiveMap.MapIdAsync(mediator, gameLobby, variables, Step, data.MapId);
+                    var grid = await MapShape.GridSizeAsync(mediator, gameLobby, mapId);
+                    var kind = data.Shape?.Trim().ToLowerInvariant();
+                    var shape = kind == "image"
+                        ? await MapShape.ImageAsync(mediator, gameLobby, Step, data.ImageId, data.At, data.Width, data.Height, grid, mapId)
+                        : kind == "custom"
+                        ? await MapShape.CustomAsync(mediator, gameLobby, Step, data.Object, data.At)
+                        : await MapShape.BuildAsync(mediator, gameLobby, variables, Step,
+                            new MapShape.Spec(data.Shape, data.At, data.Toward, data.Radius, data.Width, data.Height, data.Angle, data.Color, data.Text), grid);
+                    var layer = Given(data.Layer) ? ElementStepHelper.ParseLayer(Step, data.Layer!) : MapLayer;
+                    var id = await elements.AddAsync(call, mapId, layer, shape);
+                    if (!string.IsNullOrWhiteSpace(data.Output))
+                        variables[data.Output] = id;
+                    break;
+                }
+                case "Update":
+                {
+                    var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId!);
+                    var changes = new ElementChanges
+                    {
+                        Left = Given(data.X) ? ElementStepHelper.ParseNumber(Step, "X", data.X!) : null,
+                        Top = Given(data.Y) ? ElementStepHelper.ParseNumber(Step, "Y", data.Y!) : null,
+                        Angle = Given(data.Rotation) ? ElementStepHelper.ParseNumber(Step, "Rotation", data.Rotation!) : null,
+                        Scale = Given(data.Scale) ? ElementStepHelper.ParseNumber(Step, "Scale", data.Scale!) : null,
+                        Fill = Given(data.Color) ? data.Color!.Trim() : null,
+                        Text = string.IsNullOrEmpty(data.Text) ? null : data.Text,
+                        Visible = Given(data.Visible) ? ElementStepHelper.ParseBool(Step, "Visible", data.Visible!) : null,
+                        IsPublic = Given(data.IsPublic) ? ElementStepHelper.ParseBool(Step, "IsPublic", data.IsPublic!) : null,
+                        Layer = Given(data.Layer) ? ElementStepHelper.ParseLayer(Step, data.Layer!) : null,
+                    };
+                    if (changes.IsEmpty)
+                        throw new ActionProcessException($"{Step}: nothing to change. Give at least one of X, Y, Rotation, Scale, Color, Text, Visible, IsPublic, Layer.");
+                    await elements.UpdateAsync(call, elementId, changes);
+                    break;
+                }
+                case "Move":
+                {
+                    var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId!);
+                    var x = ElementStepHelper.ParseNumber(Step, "X", data.X!);
+                    var y = ElementStepHelper.ParseNumber(Step, "Y", data.Y!);
+                    await elements.MoveAsync(call, elementId, x, y);
+                    break;
+                }
+                default: // Delete
+                {
+                    var elementId = ElementStepHelper.ParseGuid(Step, "ElementId", data.ElementId!);
+                    await DeleteConfirmation.EnsureAsync(mediator, gameLobby, variables, Step, "an element on the map");
+                    await elements.DeleteAsync(call, elementId);
+                    break;
+                }
             }
-            if (Given(data.Color)) shape["fill"] = data.Color!.Trim();
-            if (data.Text != null && data.Text.Length > 0) shape["text"] = data.Text;
-            if (Given(data.Visible)) shape["visible"] = ElementStepHelper.ParseBool(Step, "Visible", data.Visible!);
-
-            var command = new JObject { ["id"] = elementId, ["object"] = shape.ToString(Formatting.None) };
-            if (Given(data.IsPublic)) command["isPublic"] = ElementStepHelper.ParseBool(Step, "IsPublic", data.IsPublic!);
-            if (Given(data.Layer)) command["layer"] = ElementStepHelper.ParseLayer(Step, data.Layer!);
-
-            if (shape.Count == 0 && command.Count == 2)
-                throw new ActionProcessException($"{Step}: nothing to change. Give at least one of X, Y, Angle, Scale, Color, Text, Visible, IsPublic, Layer.");
-
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ElementUpdate,
-                Data = command,
-            }, Step);
         }
 
         private static bool Given(string? value) => !string.IsNullOrWhiteSpace(value);
     }
 
-    public class DeleteElementStepDefinition : IActionStepDefinition
-    {
-        public string Name => "Delete Element";
-        public string Value => "DeleteElement";
-        public IReadOnlyList<string> Keywords => new[] { "remove", "token", "element" };
-        public string Category => "Map";
-        public string Description => "Removes an element (e.g. a token) from its map.";
-        public string? Summary => "Delete element {ElementId}";
-        public Type DataType => typeof(DeleteElementStepData);
-
-        public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
-        {
-            var stepData = step.Data.ToObject<DeleteElementStepData>();
-            var elementId = ElementStepHelper.ParseGuid("DeleteElement", "ElementId", stepData.ElementId);
-
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.ElementRemove,
-                Data = new JObject { ["id"] = elementId },
-            }, "DeleteElement");
-        }
-    }
-
-    public class ChangeMapStepDefinition : IActionStepDefinition
-    {
-        public string Name => "Change Map";
-        public string Value => "ChangeMap";
-        public IReadOnlyList<string> Keywords => new[] { "switch map", "scene", "show map" };
-        public string Category => "Map";
-        public string Description => "Switches a battle map view to another map for everyone in the game.";
-        public string? Summary => "Show map {MapId}[ in {BattleMapId}]";
-        public Type DataType => typeof(ChangeMapStepData);
-
-        public async Task Execute(IMediator mediator, Dictionary<string, object> variables, GameLobby gameLobby, ActionStep step)
-        {
-            var stepData = step.Data.ToObject<ChangeMapStepData>();
-            var mapId = ElementStepHelper.ParseGuid("ChangeMap", "MapId", stepData.MapId);
-
-            var battleMapId = (await ActiveMap.BattleMapAsync(mediator, gameLobby, variables, stepData.BattleMapId))?.Id
-                ?? throw new ActionProcessException("ChangeMap: the game has no battle map view to show the map in.");
-
-            // Same shape as the client's CommandFactory map_change command.
-            await ElementStepHelper.SendAsync(gameLobby, new WebSocketCommand
-            {
-                Command = WebSocketCommandNames.MapChange,
-                Data = new JObject { ["id"] = battleMapId, ["mapId"] = mapId },
-            }, "ChangeMap");
-        }
-    }
-
     internal static class ElementStepHelper
     {
-        /// <summary>The built-in layers by name (the Update Element step; the AI tools also know the game's own: AgentLayers).</summary>
+        /// <summary>The built-in layers by name (the Element step; the AI tools also know the game's own: AgentLayers).</summary>
         public static readonly IReadOnlyDictionary<string, int> Layers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["map"] = -100,
@@ -197,25 +145,6 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             if (!double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
                 throw new ActionProcessException($"{step}: '{argument}' value '{value}' is not a number.");
             return number;
-        }
-
-        /// <summary>
-        /// Runs the command through the lobby as the system player and surfaces a failure as a
-        /// step error. Handlers set Result to "Ok" or a CommandResponse name; when a handler
-        /// throws, the lobby logs it and answers with a separate error command, leaving this
-        /// command's Result unset.
-        /// </summary>
-        public static async Task SendAsync(GameLobby gameLobby, WebSocketCommand command, string step)
-        {
-            await gameLobby.HandleCommand(gameLobby.SystemPlayer, command);
-
-            var result = command.Result?.ToString();
-            if (result == WebSocketCommandNames.ResultOk || result == nameof(CommandResponse.NoChange))
-                return;
-
-            throw new ActionProcessException(result == null
-                ? $"{step}: the change failed — see the game event log for details."
-                : $"{step}: the server rejected the change ({result}).");
         }
     }
 }

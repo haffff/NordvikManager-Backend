@@ -31,6 +31,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
         protected readonly Mock<IAddonRepositoryService> RepositoryService = new();
         protected readonly Mock<IGameEventLogger> Logger = new();
         protected readonly Mock<IBuiltInAddons> BuiltIns = new();
+        protected readonly Mock<IAppVersion> AppVersion = new();
 
         public InstallAddonCommandHandlerTests()
         {
@@ -69,7 +70,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
                 });
         }
 
-        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object);
+        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object, AppVersion.Object);
 
         protected static byte[] BuildAddonZip(string infoJson, params (string Path, string Content)[] entries)
         {
@@ -99,6 +100,41 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Player = player,
             AddonFile = file,
         };
+
+        // ---- Minimum app version ----
+
+        [Theory]
+        [InlineData("0.0.4")]
+        [InlineData("0.0.4-dev.abc123")]
+        public async Task Handle_AppOlderThanTheAddonNeeds_RefusesBeforeTouchingTheGame(string app)
+        {
+            AppVersion.Setup(v => v.Version).Returns(app);
+            var game = BuildGame();
+            var zip = BuildAddonZip("{\"name\":\"DnD 5e\",\"key\":\"dnd5e\",\"version\":\"1.0\",\"minAppVersion\":\"0.0.5\"}");
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Handler().Handle(ValidCommand(game, Player(), zip), CancellationToken.None));
+
+            Assert.Contains("needs NordvikManager 0.0.5 or newer", ex.Message);
+            Assert.Contains(app, ex.Message);
+            Assert.Empty(Db.Addons);
+            Mediator.Verify(m => m.Send(It.IsAny<AddTreeEntryCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("0.0.5")]
+        [InlineData("0.0.5-dev.abc123")]
+        [InlineData("1.0.0")] // run from source
+        [InlineData(null)]
+        public async Task Handle_AppNewEnough_Installs(string? app)
+        {
+            AppVersion.Setup(v => v.Version).Returns(app);
+            var game = BuildGame();
+            var zip = BuildAddonZip("{\"name\":\"DnD 5e\",\"key\":\"dnd5e\",\"version\":\"1.0\",\"minAppVersion\":\"0.0.5\"}");
+
+            var (response, _) = await Handler().Handle(ValidCommand(game, Player(), zip), CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+        }
 
         // ---- Guard clauses ----
 
@@ -143,6 +179,25 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Assert.Equal(CommandResponse.Ok, response);
             Assert.Equal("dnd5e", result.AddonKey);
             RepositoryService.Verify(r => r.GetAddonByKey("dnd5e"), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_BuiltInKey_InstallsTheServersCopyWithoutTheRegistry()
+        {
+            var game = BuildGame();
+            BuiltIns.Setup(b => b.GetAll()).Returns(new[]
+            {
+                new BuiltInAddon("basics", "Basics", null, "0.1.5", "basics.zip",
+                    BuildAddonZip("{\"name\":\"Basics\",\"key\":\"basics\",\"version\":\"0.1.5\"}")),
+            });
+            var cmd = new InstallAddonCommand { GameID = game.Id, Player = Player(), AddonSourceKey = "basics" };
+
+            var (response, result) = await Handler().Handle(cmd, CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+            Assert.Equal("basics", result.AddonKey);
+            Assert.Equal("0.1.5", result.AddonVersion);
+            RepositoryService.Verify(r => r.GetAddonByKey(It.IsAny<string>()), Times.Never);
         }
 
         // ---- Already-installed guard ----
@@ -644,7 +699,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Assert.Equal(
                 new[] { "basics_note_index.html", "basics_quill.js", "basics_quill.snow.css", "basics_token_generic.json" },
                 addon.Resources!.Select(r => r.Key).Order(StringComparer.Ordinal));
-            Assert.Equal(new[] { "add_token", "create_menus" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "add_token", "create_menus", "map_from_image" }, addon.Actions!.Select(a => a.Name).Order(StringComparer.Ordinal));
             var note = Assert.Single(addon.Templates!);
             Assert.Equal("Note", note.Name);
             // the editor's script and stylesheet load with the note, and it opts into the app's styles

@@ -1,4 +1,6 @@
 using NordvikManager.Application.Commands.Actions.Find;
+using NordvikManager.Application.Commands.Resources;
+using NordvikManager.Application.Helpers;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
 using MediatR;
@@ -117,6 +119,87 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                     }
                     return o;
             }
+        }
+
+        /// <summary>
+        /// A picture (an image material) on the map, as one dropped from the Materials panel is saved:
+        /// the client finds its picture by resourceId. Width / Height in squares; one given, the other
+        /// follows the image's proportions; neither, the image's own size. Placed around At with its
+        /// top-left corner on the nearest grid line, as the map snaps a dragged element (by its left /
+        /// top edge): a 1×1 picture fills the square At is in, not the corner of four.
+        /// </summary>
+        public static async Task<JObject> ImageAsync(IMediator mediator, GameLobby gameLobby, string step, string? imageId,
+            string? at, string? width, string? height, double grid, Guid mapId)
+        {
+            var resourceId = ElementStepHelper.ParseGuid(step, "ImageId", imageId!);
+            if (string.IsNullOrWhiteSpace(at))
+                throw new ActionProcessException($"{step}: 'At' is required: where the image goes, e.g. %point% or a token." + MapPlace.EmptyHint);
+            var place = await MapPlace.Parse(step, "At", at).ResolveAsync(mediator, gameLobby, step, "At");
+
+            var (bytes, _) = await mediator.Send(new GetResourceDataCommand { GameID = gameLobby.GameId, Player = gameLobby.SystemPlayer, ID = resourceId });
+            if (bytes == null || bytes.Length == 0)
+                throw new ActionProcessException($"{step}: there is no material {resourceId}, or it's empty.");
+
+            double? w = string.IsNullOrWhiteSpace(width) ? null : Positive(step, "Width", width) * grid;
+            double? h = string.IsNullOrWhiteSpace(height) ? null : Positive(step, "Height", height) * grid;
+            if (!ImageSize.TryRead(bytes, out var imageWidth, out var imageHeight))
+            {
+                if (w == null || h == null)
+                    throw new ActionProcessException($"{step}: the material isn't a PNG, JPEG, GIF, WebP or BMP image whose size can be read: give both Width and Height to use it anyway.");
+                (imageWidth, imageHeight) = ((int)Math.Round(w.Value), (int)Math.Round(h.Value));
+            }
+            w ??= h != null ? h.Value * imageWidth / imageHeight : imageWidth;
+            h ??= w.Value * imageHeight / imageWidth;
+
+            return new JObject
+            {
+                ["type"] = "image",
+                ["left"] = SnapToGrid(place.X - w.Value / 2, grid),
+                ["top"] = SnapToGrid(place.Y - h.Value / 2, grid),
+                ["originX"] = "left",
+                ["originY"] = "top",
+                ["width"] = imageWidth,
+                ["height"] = imageHeight,
+                ["scaleX"] = w.Value / imageWidth,
+                ["scaleY"] = h.Value / imageHeight,
+                ["resourceId"] = resourceId,
+                ["mapId"] = mapId,
+            };
+        }
+
+        /// <summary>
+        /// A fabric.js object as written (any type fabric draws, as a player's client may send); placed
+        /// at At (its left / top) when one is given.
+        /// </summary>
+        public static async Task<JObject> CustomAsync(IMediator mediator, GameLobby gameLobby, string step, string? json, string? at)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                throw new ActionProcessException($"{step}: 'Object' is required for a custom shape: a fabric.js object as JSON.");
+            JObject o;
+            try { o = JToken.Parse(json) as JObject ?? throw new ActionProcessException($"{step}: 'Object' must be a JSON object ({{ ... }})."); }
+            catch (Newtonsoft.Json.JsonException e) { throw new ActionProcessException($"{step}: 'Object' is not valid JSON: {e.Message}"); }
+            if (o["type"]?.Type != JTokenType.String || string.IsNullOrWhiteSpace(o["type"]!.ToString()))
+                throw new ActionProcessException($"{step}: 'Object' needs a \"type\" (a fabric.js type, e.g. \"rect\", \"ellipse\", \"path\").");
+
+            if (!string.IsNullOrWhiteSpace(at))
+            {
+                var place = await MapPlace.Parse(step, "At", at).ResolveAsync(mediator, gameLobby, step, "At");
+                o["left"] = place.X;
+                o["top"] = place.Y;
+            }
+            // The server-side fields of an element are the lobby's to set.
+            foreach (var reserved in new[] { "id", "mapId", "layer" })
+                o.Remove(reserved);
+            return o;
+        }
+
+        // The nearest grid line, halves up (as the client's Math.round).
+        private static double SnapToGrid(double value, double grid) => Math.Floor(value / grid + 0.5) * grid;
+
+        private static double Positive(string step, string argument, string value)
+        {
+            var number = ElementStepHelper.ParseNumber(step, argument, value);
+            return number > 0 ? number : throw new ActionProcessException($"{step}: '{argument}' must be above 0.");
         }
 
         /// <summary>
