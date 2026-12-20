@@ -104,7 +104,7 @@ namespace NordvikManager.Services.Agents.Tools
     /// </summary>
     public sealed class CreateActionTool : IAgentTool
     {
-        public const string GuideUrl = "https://nordvikmanager.pl/ai/ACTIONS.md";
+        public const string GuideUrl = "https://nordvikmanager.xyz/ai/ACTIONS.md";
 
         private readonly HashSet<string> _stepTypes;
 
