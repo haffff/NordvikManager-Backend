@@ -39,6 +39,15 @@ namespace NordvikManager.Tests.WebRTC
             _signaling.Verify(s => s.ConnectAsync(gameId.ToString(), "session", "ticket"));
         }
 
+        // Central gives TURN credentials only for a game the user is in: the GM server names it.
+        [Fact]
+        public async Task StartSession_AsksForIceServersForItsSession()
+        {
+            await Create().StartSessionAsync(Guid.NewGuid(), "session", "access");
+
+            _central.Verify(c => c.GetIceServersAsync("access", "session"));
+        }
+
         [Fact]
         public async Task StartSession_WithoutATicket_UsesTheAccessToken()
         {
