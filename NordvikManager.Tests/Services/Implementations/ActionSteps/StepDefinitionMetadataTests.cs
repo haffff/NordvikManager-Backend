@@ -185,6 +185,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("ForEach", "Do", "steps")]
         [InlineData("ExecuteAction", "Value", "action")]
         [InlineData("RollDice", "FollowUpActionName", "action")]
+        [InlineData("SendChat", "FollowUpActionName", "action")]
         [InlineData("AddMenuItem", "Location", "menulocation")]
         [InlineData("Find", "What", "findkind")]
         [InlineData("Find", "Shape", "areashape")]
