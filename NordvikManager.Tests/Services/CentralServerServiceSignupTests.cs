@@ -1,4 +1,5 @@
 using NordvikManager.Services.Implementations;
+using NordvikManager.Services.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Moq;
@@ -57,6 +58,50 @@ namespace NordvikManager.Tests.Services
             Assert.Equal("hero", body["UserName"]!.Value<string>());
             Assert.Equal("c29sdmVk", body["altcha"]!.Value<string>());
             Assert.Equal("", body["nmTrapField"]!.Value<string>());
+        }
+
+        [Fact]
+        public async Task RegisterAsync_SendsMissingFieldsEmpty_AndHandsBackWhatCentralSays()
+        {
+            var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"An invite code is required.\"}") });
+
+            var (success, message) = await Service(handler).RegisterAsync("hero", null, "secret-pw", null, null, null);
+
+            Assert.False(success);
+            Assert.Equal("An invite code is required.", message);
+            Assert.Equal("", JObject.Parse(handler.Body!)["inviteCode"]!.Value<string>());
+        }
+
+        [Theory]
+        [InlineData(HttpStatusCode.OK, true)]
+        [InlineData(HttpStatusCode.BadRequest, false)]
+        [InlineData(HttpStatusCode.BadGateway, true)]
+        public async Task CheckRegistrationKeyAsync_IsFalse_OnlyWhenCentralRefusesTheCode(HttpStatusCode status, bool expected)
+        {
+            var handler = new RecordingHandler(_ => new HttpResponseMessage(status));
+
+            Assert.Equal(expected, await Service(handler).CheckRegistrationKeyAsync("code"));
+        }
+
+        [Fact]
+        public async Task LoginAsync_IsNull_OnlyForWrongCredentials()
+        {
+            var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{\"error\":\"Invalid username or password\"}") });
+
+            Assert.Null(await Service(handler).LoginAsync("hero", "wrong"));
+        }
+
+        [Fact]
+        public async Task LoginAsync_SaysWhy_WhenCentralBlocksOrCantBeReached()
+        {
+            var blocked = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{\"error\":\"Please wait 15 minutes.\"}") });
+            var down = new RecordingHandler(_ => throw new HttpRequestException("no route"));
+
+            var tooMany = await Assert.ThrowsAsync<CentralLoginUnavailableException>(() => Service(blocked).LoginAsync("hero", "pw"));
+            var unreachable = await Assert.ThrowsAsync<CentralLoginUnavailableException>(() => Service(down).LoginAsync("hero", "pw"));
+
+            Assert.Equal((429, "Please wait 15 minutes."), (tooMany.StatusCode, tooMany.Message));
+            Assert.Equal(503, unreachable.StatusCode);
         }
 
         [Fact]

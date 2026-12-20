@@ -33,7 +33,15 @@ namespace NordvikManager.Wasm.Hosting
 
         public async Task<bool> LoginAsync(string username, string password)
         {
-            var login = await _central.LoginAsync(username, password);
+            CentralLoginResult? login;
+            try
+            {
+                login = await _central.LoginAsync(username, password);
+            }
+            catch (CentralLoginUnavailableException)
+            {
+                return false;
+            }
             if (login == null || string.IsNullOrEmpty(login.CentralToken))
                 return false;
 

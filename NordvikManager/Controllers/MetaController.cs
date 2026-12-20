@@ -32,8 +32,11 @@ namespace NordvikManager.Controllers
         /// Proxies GET /api/meta → Central Server GET /api/meta.
         /// Forwards the caller's CentralToken cookie as a Bearer token so the
         /// Central Server can authenticate the request.
+        /// Open to all, as on Central: the login and register forms read it before anyone is
+        /// logged in (whether an invite is needed, whether a password can be recovered).
         /// </summary>
         [HttpGet]
+        [AllowAnonymous]
         public async Task<IActionResult> GetMeta(CancellationToken cancellationToken)
         {
             var url = $"{_centralServerUrl}/api/meta";

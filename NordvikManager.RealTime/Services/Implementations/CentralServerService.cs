@@ -319,6 +319,8 @@ namespace NordvikManager.Services.Implementations
             }
         }
 
+        private const string CentralUnreachable = "The central server can't be reached. Check the internet connection of this GM server and try again.";
+
         public async Task<CentralLoginResult?> LoginAsync(string username, string password)
         {
             var client = _httpClientFactory.CreateClient();
@@ -332,15 +334,16 @@ namespace NordvikManager.Services.Implementations
             }
             catch (Exception e)
             {
-                // Log the exception (in real code, use a logging framework)
                 Console.WriteLine($"Error connecting to Central Server: {e.Message}");
-
-                return null;
+                throw new CentralLoginUnavailableException(503, CentralUnreachable, e);
             }
 
-            if (!response.IsSuccessStatusCode) return null;
-
             var json = await response.Content.ReadAsStringAsync();
+            // 400: a field Central wouldn't look up (too long, say), so no such login either.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest) return null;
+            if (!response.IsSuccessStatusCode)
+                throw new CentralLoginUnavailableException((int)response.StatusCode, CentralError(json) ?? "The central server couldn't check your login. Please try again in a moment.");
+
             var body2 = JObject.Parse(json);
 
             // The body has it (a browser-wasm host can't read Set-Cookie); the cookie is the
@@ -365,16 +368,17 @@ namespace NordvikManager.Services.Implementations
             };
         }
 
-        public async Task<(bool success, string message)> RegisterAsync(string username, string? email, string password, string inviteCode, string? altcha, string? honeypot)
+        public async Task<(bool success, string message)> RegisterAsync(string? username, string? email, string? password, string? inviteCode, string? altcha, string? honeypot)
         {
             var client = _httpClientFactory.CreateClient();
             var body = JsonConvert.SerializeObject(new
             {
-                UserName = username,
+                // Missing as empty: Central then says which one is required.
+                UserName = username ?? "",
                 email,
-                password,
-                confirmPassword = password,
-                inviteCode,
+                password = password ?? "",
+                confirmPassword = password ?? "",
+                inviteCode = inviteCode ?? "",
                 altcha,
                 nmTrapField = honeypot,
             });
@@ -387,7 +391,8 @@ namespace NordvikManager.Services.Implementations
             }
             catch (Exception ex)
             {
-                return (false, ex.Message);
+                Console.WriteLine($"Error connecting to Central Server: {ex.Message}");
+                return (false, CentralUnreachable);
             }
 
             var json = await response.Content.ReadAsStringAsync();
@@ -427,11 +432,11 @@ namespace NordvikManager.Services.Implementations
             try
             {
                 var response = await client.GetAsync($"{_centralServerUrl}/api/user/CheckRegistrationKey?key={Uri.EscapeDataString(key)}");
-                return response.IsSuccessStatusCode;
+                return response.StatusCode != HttpStatusCode.BadRequest;
             }
             catch
             {
-                return false;
+                return true;
             }
         }
 

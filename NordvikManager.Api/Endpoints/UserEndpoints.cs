@@ -43,13 +43,21 @@ namespace NordvikManager.Api.Endpoints
         [ApiRoute("POST", "api/User/Login", Anonymous = true)]
         public async Task<ApiResult> Login(ApiContext context, Models.LoginRequest loginData)
         {
-            var centralResult = await _centralServer.LoginAsync(loginData.Username, loginData.Password);
+            CentralLoginResult? centralResult;
+            try
+            {
+                centralResult = await _centralServer.LoginAsync(loginData.Username!, loginData.Password!);
+            }
+            catch (CentralLoginUnavailableException e)
+            {
+                return ApiResult.Status(e.StatusCode, new { error = e.Message });
+            }
             if (centralResult == null)
-                return ApiResult.Unauthorized("Wrong credentials");
+                return ApiResult.Unauthorized(new { error = "Wrong username or password." });
 
             var isBanned = await _mediator.Send(new CheckUserBannedCommand { CentralUserId = centralResult.UserId });
             if (isBanned)
-                return ApiResult.Unauthorized("User is banned from this server");
+                return ApiResult.Unauthorized(new { error = "You are banned from this server." });
 
             // Issue a LOCAL JWT signed with this GM Backend's own secret.
             // The Central Server's JWT_SECRET is never used or stored here.
