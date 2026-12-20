@@ -220,6 +220,24 @@ namespace NordvikManager.Tests.Controllers
             }
         }
 
+        /// <summary>A file replaces the version the game has; picking an addon in Browse doesn't.</summary>
+        [Theory]
+        [InlineData("InstallFromFile", true)]
+        [InlineData("InstallAddon", false)]
+        public async Task Install_ReplacesTheInstalledVersion_OnlyFromAFile(string action, bool replaces)
+        {
+            var lobbyMock = new Mock<ILobbyService>();
+            var controller = CreateController(_mediator, BuildBackgroundServiceProvider(_mediator, lobbyMock), lobbyMock, AnyUser());
+            var sent = new TaskCompletionSource<InstallAddonCommand>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _mediator.Setup(m => m.Send(It.IsAny<InstallAddonCommand>(), It.IsAny<CancellationToken>()))
+                .Callback<IRequest<(CommandResponse, InstallAddonCommandResponse)>, CancellationToken>((c, _) => sent.TrySetResult((InstallAddonCommand)c))
+                .ReturnsAsync((CommandResponse.Ok, new InstallAddonCommandResponse { AddonKey = "dnd5e" }));
+
+            await KickOffs[action].Call(controller);
+
+            Assert.Equal(replaces, (await sent.Task.WaitAsync(TimeSpan.FromSeconds(10))).Reinstall);
+        }
+
         [Theory]
         [MemberData(nameof(KickOffNames))]
         public async Task KickOff_ReturnsOkWithOperationId(string action)

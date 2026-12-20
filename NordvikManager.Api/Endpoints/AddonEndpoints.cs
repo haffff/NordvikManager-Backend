@@ -492,7 +492,7 @@ namespace NordvikManager.Api.Endpoints
             public string MimeType { get; set; }
         }
 
-        /// <summary>POST addon/installFromFile — install from base64-encoded file.</summary>
+        /// <summary>POST addon/installFromFile — install from base64-encoded file, replacing the installed version if there is one.</summary>
         [ApiRoute("POST", "api/Addon/installFromFile")]
         public async Task<ApiResult> InstallFromFile(User? user, Guid gameId, InstallFromFileRequest body)
         {
@@ -522,6 +522,8 @@ namespace NordvikManager.Api.Endpoints
                 Player = player.Player,
                 AddonFile = fileBytes,
                 AddonFileName = body.FileName,
+                // The GM picked this very file: it replaces the installed version, as an update does.
+                Reinstall = true,
             });
 
             log.LogInformation("[installFromFile] op={OperationId} answered 200", operationId);
