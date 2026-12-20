@@ -61,6 +61,10 @@ namespace NordvikManager.Api.Endpoints
                 // The GM UI shows "error" as-is.
                 return ApiResult.Conflict(new { error = ex.Message });
             }
+            catch (CentralGameRefusedException ex)
+            {
+                return ApiResult.Conflict(new { error = ex.Message, code = ex.Reason });
+            }
         }
 
         private async Task<ApiResult> StartSessionCore(ApiContext context, Guid gameId)

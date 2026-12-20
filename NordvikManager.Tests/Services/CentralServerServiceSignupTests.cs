@@ -99,6 +99,20 @@ namespace NordvikManager.Tests.Services
         }
 
         [Fact]
+        public async Task CreateSessionAsync_SaysWhy_WhenCentralRefusesTheGame()
+        {
+            static RecordingHandler Answer(HttpStatusCode status, string body) => new(_ => new HttpResponseMessage(status) { Content = new StringContent(body) });
+            var refusing = Answer(HttpStatusCode.Forbidden, "{\"error\":\"Confirm your email to create games.\",\"code\":\"confirm_email\"}");
+
+            var refused = await Assert.ThrowsAsync<CentralGameRefusedException>(() => Service(refusing).CreateSessionAsync("t", new()));
+
+            Assert.Equal("Confirm your email to create games.", refused.Message);
+            Assert.Equal("confirm_email", refused.Reason);
+            Assert.Null(await Service(Answer(HttpStatusCode.Forbidden, "<html>a proxy's page</html>")).CreateSessionAsync("t", new()));
+            Assert.Null(await Service(Answer(HttpStatusCode.InternalServerError, "{\"error\":\"x\"}")).CreateSessionAsync("t", new()));
+        }
+
+        [Fact]
         public async Task LoginAsync_IsNull_OnlyForWrongCredentials()
         {
             var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{\"error\":\"Invalid username or password\"}") });
