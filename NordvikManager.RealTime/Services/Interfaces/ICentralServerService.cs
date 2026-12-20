@@ -20,6 +20,20 @@ namespace NordvikManager.Services.Interfaces
     }
 
     /// <summary>
+    /// Central refuses to list this user's game (email not confirmed, too many games, ...); the
+    /// message says what to do, for the GM. <see cref="Reason"/> is Central's short code for it.
+    /// </summary>
+    public class CentralGameRefusedException : Exception
+    {
+        public CentralGameRefusedException(string message, string? reason = null) : base(message)
+        {
+            Reason = reason;
+        }
+
+        public string? Reason { get; }
+    }
+
+    /// <summary>
     /// Public metadata returned by the Central Server's /meta endpoint.
     /// Used to configure ICE servers and registration requirements without auth.
     /// </summary>
@@ -130,6 +144,8 @@ namespace NordvikManager.Services.Interfaces
         /// one, Central gives TURN only while it lets clients that name none have it.
         /// </summary>
         Task<IceServersResult?> GetIceServersAsync(string centralToken, string? sessionId);
+        /// <summary>Lists a game on Central; its session id, or null when that failed.</summary>
+        /// <exception cref="CentralGameRefusedException">Central refuses this user's game and says why.</exception>
         Task<string?> CreateSessionAsync(string centralToken, GameItemDTO session);
         /// <summary>
         /// Re-sends an existing session's listed details (name, descriptions, cover image,

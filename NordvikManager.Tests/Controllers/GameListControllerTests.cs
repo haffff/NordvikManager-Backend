@@ -200,6 +200,32 @@ namespace NordvikManager.Tests.Controllers
             central.Verify(c => c.DeleteSessionAsync(It.IsAny<string>(), "central-session-1"), Times.Once);
         }
 
+        [Fact]
+        public async Task AddGame_MakesNoGame_WhenCentralRefusesIt()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(c => c.CreateSessionAsync(It.IsAny<string>(), It.IsAny<GameItemDTO>()))
+                   .ThrowsAsync(new CentralGameRefusedException("Confirm your email to create games.", "confirm_email"));
+
+            var result = await ControllerWithCentral(central).AddGame(new AddGameCommand { Name = "Game" });
+
+            var conflict = Assert.IsType<ConflictObjectResult>(result);
+            Assert.Equal("Confirm your email to create games.", conflict.Value!.GetType().GetProperty("error")!.GetValue(conflict.Value));
+            _mediator.Verify(m => m.Send(It.IsAny<AddGameCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task AddGame_RemovesTheCentralSession_WhenTheGameCantBeMade()
+        {
+            var central = new Mock<ICentralServerService>();
+            central.Setup(c => c.CreateSessionAsync(It.IsAny<string>(), It.IsAny<GameItemDTO>())).ReturnsAsync("central-session-1");
+            _mediator.Setup(m => m.Send(It.IsAny<AddGameCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync((Guid?)null);
+
+            await ControllerWithCentral(central).AddGame(new AddGameCommand { Name = "Game" });
+
+            central.Verify(c => c.DeleteSessionAsync(It.IsAny<string>(), "central-session-1"), Times.Once);
+        }
+
         private GameListController ControllerWithCentral(Mock<ICentralServerService> central, User? user = null)
         {
             var controller = new GameListController(_mediator.Object, _config.Object, _lobbyService.Object, central.Object,

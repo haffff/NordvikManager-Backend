@@ -163,13 +163,15 @@ namespace NordvikManager.Services.Implementations
             {
                 var response = await SendAuthenticatedAsync(centralToken,
                     client => client.PostAsync($"{_centralServerUrl}/api/gamelist/addgame", content));
+                var json = await response.Content.ReadAsStringAsync();
+                if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict or HttpStatusCode.TooManyRequests
+                    && CentralError(json) is { Length: > 0 } reason)
+                    throw new CentralGameRefusedException(reason, JObject.Parse(json)["code"]?.ToString());
                 if (!response.IsSuccessStatusCode) return null;
 
-                var json = await response.Content.ReadAsStringAsync();
-                var result = JObject.Parse(json);
-                return result["id"]?.Value<string>();
+                return JObject.Parse(json)["id"]?.Value<string>();
             }
-            catch
+            catch (Exception e) when (e is not CentralGameRefusedException)
             {
                 return null;
             }
