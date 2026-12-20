@@ -451,6 +451,29 @@ namespace NordvikManager.Services.Implementations
             }
         }
 
+        public async Task<List<CentralProfile>?> GetPublicProfilesAsync(IReadOnlyCollection<string> userIds)
+        {
+            if (userIds.Count == 0) return new List<CentralProfile>();
+            var client = _httpClientFactory.CreateClient();
+            try
+            {
+                var ids = string.Join(",", userIds.Select(Uri.EscapeDataString));
+                var response = await client.GetAsync($"{_centralServerUrl}/api/user/profiles?ids={ids}");
+                if (!response.IsSuccessStatusCode) return null;
+
+                var json = JObject.Parse(await response.Content.ReadAsStringAsync());
+                return (json["profiles"] as JArray ?? new JArray())
+                    .OfType<JObject>()
+                    .Where(p => p["id"] != null && p["userName"] != null)
+                    .Select(p => new CentralProfile(p["id"]!.ToString(), p["userName"]!.ToString(), p["nickname"]?.Type == JTokenType.String ? p["nickname"]!.ToString() : null))
+                    .ToList();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public async Task<object?> GetInvitesAsync(string accessToken, int page)
         {
             try

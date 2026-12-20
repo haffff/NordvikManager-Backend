@@ -63,6 +63,9 @@ namespace NordvikManager.Services.Interfaces
     /// <summary>A refreshed Central access token and the refresh token that replaces the old one.</summary>
     public record CentralTokens(string AccessToken, string? RefreshToken);
 
+    /// <summary>What anyone may see of a Central account (Central's GET api/user/profiles).</summary>
+    public record CentralProfile(string Id, string UserName, string? Nickname);
+
     /// <summary>What re-sending a session's details to Central came to.</summary>
     public enum CentralSessionUpdate
     {
@@ -153,6 +156,13 @@ namespace NordvikManager.Services.Interfaces
         Task<System.Text.Json.JsonElement?> GetSignupChallengeAsync();
         Task<bool> CheckRegistrationKeyAsync(string key);
         Task<string?> GetUserNameAsync(string centralToken, string userId);
+        /// <summary>
+        /// The public profiles of Central accounts (at most <see cref="MaxProfilesPerRequest"/>; ids that
+        /// aren't accounts are left out), for the player list; null when Central can't be asked.
+        /// </summary>
+        Task<List<CentralProfile>?> GetPublicProfilesAsync(IReadOnlyCollection<string> userIds) => Task.FromResult<List<CentralProfile>?>(null);
+        /// <summary>Most ids Central answers in one api/user/profiles request.</summary>
+        const int MaxProfilesPerRequest = 100;
         Task<object?> GetInvitesAsync(string centralToken, int page);
         Task<string?> GenerateInviteAsync(string centralToken, int hours);
         Task<bool> DeleteInviteAsync(string centralToken, string key);
