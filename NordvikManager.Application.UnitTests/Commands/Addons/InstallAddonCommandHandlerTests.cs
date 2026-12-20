@@ -31,6 +31,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
         protected readonly Mock<IAddonRepositoryService> RepositoryService = new();
         protected readonly Mock<IGameEventLogger> Logger = new();
         protected readonly Mock<IBuiltInAddons> BuiltIns = new();
+        protected readonly Mock<IAppVersion> AppVersion = new();
 
         public InstallAddonCommandHandlerTests()
         {
@@ -69,7 +70,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
                 });
         }
 
-        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object);
+        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object, AppVersion.Object);
 
         protected static byte[] BuildAddonZip(string infoJson, params (string Path, string Content)[] entries)
         {
@@ -99,6 +100,41 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Player = player,
             AddonFile = file,
         };
+
+        // ---- Minimum app version ----
+
+        [Theory]
+        [InlineData("0.0.4")]
+        [InlineData("0.0.4-dev.abc123")]
+        public async Task Handle_AppOlderThanTheAddonNeeds_RefusesBeforeTouchingTheGame(string app)
+        {
+            AppVersion.Setup(v => v.Version).Returns(app);
+            var game = BuildGame();
+            var zip = BuildAddonZip("{\"name\":\"DnD 5e\",\"key\":\"dnd5e\",\"version\":\"1.0\",\"minAppVersion\":\"0.0.5\"}");
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Handler().Handle(ValidCommand(game, Player(), zip), CancellationToken.None));
+
+            Assert.Contains("needs NordvikManager 0.0.5 or newer", ex.Message);
+            Assert.Contains(app, ex.Message);
+            Assert.Empty(Db.Addons);
+            Mediator.Verify(m => m.Send(It.IsAny<AddTreeEntryCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("0.0.5")]
+        [InlineData("0.0.5-dev.abc123")]
+        [InlineData("1.0.0")] // run from source
+        [InlineData(null)]
+        public async Task Handle_AppNewEnough_Installs(string? app)
+        {
+            AppVersion.Setup(v => v.Version).Returns(app);
+            var game = BuildGame();
+            var zip = BuildAddonZip("{\"name\":\"DnD 5e\",\"key\":\"dnd5e\",\"version\":\"1.0\",\"minAppVersion\":\"0.0.5\"}");
+
+            var (response, _) = await Handler().Handle(ValidCommand(game, Player(), zip), CancellationToken.None);
+
+            Assert.Equal(CommandResponse.Ok, response);
+        }
 
         // ---- Guard clauses ----
 

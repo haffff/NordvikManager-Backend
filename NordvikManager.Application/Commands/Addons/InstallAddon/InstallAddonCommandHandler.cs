@@ -32,8 +32,9 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
         private readonly IMediator mediator;
         private readonly IGameEventLogger gameEventLogger;
         private readonly IBuiltInAddons builtInAddons;
+        private readonly IAppVersion appVersion;
 
-        public InstallAddonCommandHandler(IDbContext dbContext, IMapper mapper, IAddonRepositoryService addonFromUriProvider, IMediator mediator, IGameEventLogger gameEventLogger, IBuiltInAddons builtInAddons) : base(dbContext, mapper)
+        public InstallAddonCommandHandler(IDbContext dbContext, IMapper mapper, IAddonRepositoryService addonFromUriProvider, IMediator mediator, IGameEventLogger gameEventLogger, IBuiltInAddons builtInAddons, IAppVersion appVersion) : base(dbContext, mapper)
         {
             this.dbContext = dbContext;
             this.mapper = mapper;
@@ -41,6 +42,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             this.mediator = mediator;
             this.gameEventLogger = gameEventLogger;
             this.builtInAddons = builtInAddons;
+            this.appVersion = appVersion;
         }
 
         public override async Task<(CommandResponse, InstallAddonCommandResponse)> Handle(InstallAddonCommand request, CancellationToken cancellationToken)
@@ -621,17 +623,26 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
                 => new($"'{addon.Name ?? addon.Key}' needs '{dependency.Key}' {dependency.Version} or newer, but the registry has {available ?? "no version"}.");
         }
 
-        /// <summary>The addon described by an archive's info.json.</summary>
-        private static AddonModel ReadInfo(ZipArchive archive)
+        /// <summary>The part of info.json that's only checked, not stored with the addon.</summary>
+        private sealed record AddonRequirements(string? MinAppVersion);
+
+        /// <summary>The addon described by an archive's info.json. Throws when it needs a newer app than this one.</summary>
+        private AddonModel ReadInfo(ZipArchive archive)
         {
             var infoEntry = archive.Entries.FirstOrDefault(x => x.Name.ToLower().Trim() == "info.json")
                 ?? throw new InvalidOperationException("Addon archive is missing 'info.json'. Is this a valid addon file?");
 
-            var addon = JsonSerializer.Deserialize<AddonModel>(ReadToBytes(infoEntry), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            var info = ReadToBytes(infoEntry);
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var addon = JsonSerializer.Deserialize<AddonModel>(info, options)
                 ?? throw new InvalidOperationException("Cannot deserialize 'info.json'. Are you sure this is a valid addon file?");
 
             if (addon.Key == null)
                 throw new InvalidOperationException("Addon 'info.json' is missing the required 'key' field.");
+
+            var minAppVersion = JsonSerializer.Deserialize<AddonRequirements>(info, options)?.MinAppVersion;
+            if (!string.IsNullOrEmpty(appVersion.Version) && !AddonVersion.Satisfies(appVersion.Version, minAppVersion))
+                throw new InvalidOperationException($"'{addon.Name ?? addon.Key}' needs NordvikManager {minAppVersion} or newer; this is {appVersion.Version}. Update NordvikManager first.");
 
             addon.Network = AddonNetworkRules.Normalize(addon.Network);
             return addon;

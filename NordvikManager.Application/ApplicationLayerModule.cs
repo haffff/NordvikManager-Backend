@@ -25,6 +25,7 @@ namespace NordvikManager.Application
             services.AddScoped<IChatService, ChatService>();
             services.AddSingleton<IRollSessionStore>(_ => new RollSessionStore());
             services.AddSingleton<IBuiltInAddons>(_ => new BuiltInAddons());
+            services.AddSingleton<IAppVersion, EntryAssemblyVersion>();
             services.AddSingleton<Commands.ServerSettings.ServerSettingsView>();
             services.AddSingleton<Services.UploadQuota>();
 

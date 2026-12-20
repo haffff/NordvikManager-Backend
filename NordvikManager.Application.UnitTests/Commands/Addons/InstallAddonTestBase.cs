@@ -29,6 +29,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
         protected readonly Mock<IAddonRepositoryService> RepositoryService = new();
         protected readonly Mock<IGameEventLogger> Logger = new();
         protected readonly Mock<IBuiltInAddons> BuiltIns = new();
+        protected readonly Mock<IAppVersion> AppVersion = new();
 
         protected InstallAddonTestBase()
         {
@@ -67,7 +68,7 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
                 });
         }
 
-        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object);
+        private protected InstallAddonCommandHandler Handler() => new(Db, Mapper, RepositoryService.Object, Mediator.Object, Logger.Object, BuiltIns.Object, AppVersion.Object);
 
         protected static byte[] BuildAddonZip(string infoJson, params (string Path, string Content)[] entries)
         {
