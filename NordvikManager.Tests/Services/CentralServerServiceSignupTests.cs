@@ -73,6 +73,21 @@ namespace NordvikManager.Tests.Services
         }
 
         [Theory]
+        [InlineData("{\"accessToken\":\"t\"}", "Your account is ready.")]
+        [InlineData("", "Your account is ready.")]
+        [InlineData("{\"pendingEmail\":\"a@b.pl\",\"mailSent\":true}", "We sent a mail to a@b.pl")]
+        [InlineData("{\"pendingEmail\":\"a@b.pl\",\"mailSent\":false}", "no mail can be sent to it today")]
+        public async Task RegisterAsync_SaysWhenTheEmailNeedsConfirming(string answer, string expected)
+        {
+            var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent(answer) });
+
+            var (success, message) = await Service(handler).RegisterAsync("hero", "a@b.pl", "secret-pw", null, null, null);
+
+            Assert.True(success);
+            Assert.Contains(expected, message);
+        }
+
+        [Theory]
         [InlineData(HttpStatusCode.OK, true)]
         [InlineData(HttpStatusCode.BadRequest, false)]
         [InlineData(HttpStatusCode.BadGateway, true)]
