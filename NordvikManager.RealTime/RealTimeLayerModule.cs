@@ -28,6 +28,7 @@ namespace NordvikManager
             services.AddSingleton<ILobbyRegistry, LobbyRegistry>();
             services.AddSingleton<ISignalingService, SignalingService>();
             services.AddSingleton<IWebRTCSessionService, WebRTCSessionService>();
+            services.AddSingleton<WebRTC.Traffic.ITrafficMeters, WebRTC.Traffic.TrafficMeters>();
             services.AddSingleton<IAgentToolCatalog, AgentToolCatalog>();
             services.AddSingleton<IAssistantService, AssistantService>();
 

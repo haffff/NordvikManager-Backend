@@ -30,6 +30,9 @@ namespace NordvikManager.WebRTC
         private readonly Queue<OutgoingMessage> _outgoing = new();
         private bool _pumping;
 
+        /// <summary>Counts what is sent while the GM records the game's traffic (Traffic panel).</summary>
+        public Traffic.TrafficTap? Tap { get; set; }
+
         /// <summary>Whether the data channel can still carry messages (for diagnostics).</summary>
         public bool IsOpen => _channel.IsOpen;
 
@@ -60,6 +63,8 @@ namespace NordvikManager.WebRTC
                 _logger?.LogError(e, "A {Type} could not be serialized for a player and was not sent", message?.GetType().Name);
                 return Task.FromResult(false);
             }
+
+            Tap?.Outgoing(message!, json);
 
             if (json.Length <= ChunkSize)
             {
