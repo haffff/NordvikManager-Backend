@@ -397,7 +397,7 @@ namespace NordvikManager.Services.Implementations
 
             var json = await response.Content.ReadAsStringAsync();
             if (response.IsSuccessStatusCode)
-                return (true, "User created successfully!");
+                return (true, RegisteredMessage(json));
 
             try
             {
@@ -407,6 +407,25 @@ namespace NordvikManager.Services.Implementations
             catch
             {
                 return (false, "Registration failed");
+            }
+        }
+
+        // An email given counts only once its owner opens the link Central mails to it.
+        private static string RegisteredMessage(string json)
+        {
+            const string ready = "Your account is ready.";
+            try
+            {
+                var answer = JObject.Parse(json);
+                var pending = answer["pendingEmail"]?.Value<string>();
+                if (string.IsNullOrEmpty(pending)) return ready;
+                return answer["mailSent"]?.Value<bool>() == false
+                    ? $"{ready} {pending} still needs confirming, but no mail can be sent to it today. Ask for one later on your account page."
+                    : $"{ready} We sent a mail to {pending}: open its link to confirm the address.";
+            }
+            catch (JsonException)
+            {
+                return ready;
             }
         }
 
