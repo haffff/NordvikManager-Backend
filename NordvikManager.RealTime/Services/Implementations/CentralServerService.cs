@@ -127,12 +127,14 @@ namespace NordvikManager.Services.Implementations
             catch { return null; }
         }
 
-        public async Task<IceServersResult?> GetIceServersAsync(string centralToken)
+        public async Task<IceServersResult?> GetIceServersAsync(string centralToken, string? sessionId)
         {
             try
             {
                 var response = await SendAuthenticatedAsync(centralToken,
-                    client => client.GetAsync($"{_centralServerUrl}/api/ice-servers"));
+                    client => client.GetAsync(string.IsNullOrEmpty(sessionId)
+                        ? $"{_centralServerUrl}/api/ice-servers"
+                        : $"{_centralServerUrl}/api/ice-servers?sessionId={Uri.EscapeDataString(sessionId)}"));
                 if (!response.IsSuccessStatusCode) return null;
 
                 var json = await response.Content.ReadAsStringAsync();
