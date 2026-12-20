@@ -8,7 +8,7 @@ namespace NordvikManager.Tests.Hosting
         private static StartupInfo Info(bool? centralReachable = true) => new(
             Version: "0.2.0",
             Urls: new[] { "http://localhost:8213", "https://localhost:8214" },
-            CentralServerUrl: "https://nordvikmanager.pl",
+            CentralServerUrl: "https://nordvikmanager.xyz",
             CentralReachable: centralReachable,
             DataFolder: @"C:\Games\NordvikManager\data",
             LogFolder: @"C:\Games\NordvikManager\data\logs");
@@ -64,7 +64,7 @@ namespace NordvikManager.Tests.Hosting
         {
             var text = StartupBanner.Format(Info(centralReachable: true));
 
-            Assert.Contains("https://nordvikmanager.pl (connected)", text);
+            Assert.Contains("https://nordvikmanager.xyz (connected)", text);
         }
 
         [Fact]

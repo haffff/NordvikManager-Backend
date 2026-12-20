@@ -12,7 +12,7 @@ namespace NordvikManager.Infrastructure.Services.Proxy
     /// </summary>
     public class ProxyHttpService : IProxyHttpService
     {
-        private const string UserAgent = "NordvikManager/1.0 (https://nordvikmanager.pl/)";
+        private const string UserAgent = "NordvikManager/1.0 (https://nordvikmanager.xyz/)";
 
         private readonly IHttpClientFactory httpClientFactory;
 
