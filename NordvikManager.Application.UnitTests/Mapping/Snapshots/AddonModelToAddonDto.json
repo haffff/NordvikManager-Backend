@@ -68,14 +68,18 @@
     "RequiredBy": null,
     "Resources": [
       {
+        "Author": "text84",
+        "CentralContentId": "text87",
         "Data": "AQID",
         "Id": "00000000-0000-0000-0000-000000000068",
         "Key": "text77",
+        "Licence": "text85",
         "MimeType": "image/jpeg",
         "Name": "text76",
         "Path": "text79",
         "PlayerId": "00000000-0000-0000-0000-000000000080",
         "PlayerName": null,
+        "SourceUrl": "text86",
         "Storage": 1,
         "Volume": 0.5
       }

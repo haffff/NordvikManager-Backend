@@ -1,0 +1,246 @@
+using MediatR;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
+using Newtonsoft.Json.Linq;
+using NordvikManager.Application.Commands.Game.Player.GetPlayer;
+using NordvikManager.Application.Commands.Resources.CreateResource;
+using NordvikManager.Application.Commands.Resources.FindContentResources;
+using NordvikManager.Application.Commands.Security.CheckPermissions;
+using NordvikManager.Application.DataTransferObjects.Game;
+using NordvikManager.Application.Exceptions;
+using NordvikManager.Controllers;
+using NordvikManager.Controllers.Requests;
+using NordvikManager.Domain.Entities.Auth;
+using NordvikManager.Domain.Enums;
+using NordvikManager.Services;
+using NordvikManager.Services.Interfaces;
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace NordvikManager.Tests.Controllers
+{
+    // Images shared on Central, browsed and added to a game by whoever runs it.
+    public class ContentControllerTests
+    {
+        private static readonly byte[] File = { 1, 2, 3, 4 };
+
+        private readonly Mock<IMediator> _mediator = new();
+        private readonly Mock<ICentralServerService> _central = new();
+        private readonly Guid _gameId = Guid.NewGuid();
+        private readonly PlayerDTO _player = new() { Id = Guid.NewGuid(), Name = "GM", IsOwner = true };
+        private readonly Dictionary<string, Guid> _inGame = new();
+        private readonly CentralContentItem _item = new()
+        {
+            Id = Guid.NewGuid(), Type = "map", Title = "Old mill", Licence = "cc-by-4.0", Author = "Ann", SourceUrl = "https://example.com/mill",
+            Format = "webp", Size = File.Length, Sha256 = Convert.ToHexString(SHA256.HashData(File)).ToLowerInvariant(),
+            Owner = new CentralContentOwner { Name = "Uploader" },
+        };
+        private CreateResourceCommand? _created;
+
+        public ContentControllerTests()
+        {
+            _mediator.Setup(m => m.Send(It.IsAny<GetPlayerCommand>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new GetPlayerCommandResponse { Player = _player });
+            _mediator.Setup(m => m.Send(It.IsAny<FindContentResourcesCommand>(), It.IsAny<CancellationToken>())).ReturnsAsync(_inGame);
+            _mediator.Setup(m => m.Send(It.IsAny<CreateResourceCommand>(), It.IsAny<CancellationToken>()))
+                .Callback<IRequest<(CommandResponse, Guid?)>, CancellationToken>((c, _) => _created = (CreateResourceCommand)c)
+                .ReturnsAsync((CommandResponse.Ok, Guid.NewGuid()));
+            _central.Setup(c => c.GetContentItemAsync(It.IsAny<string>(), _item.Id)).ReturnsAsync(_item);
+            _central.Setup(c => c.GetContentFileAsync(It.IsAny<string>(), _item.Id, It.IsAny<long>())).ReturnsAsync(File);
+            _central.Setup(c => c.GetContentPageAsync(It.IsAny<string>(), It.IsAny<CentralContentQuery>()))
+                .ReturnsAsync(new CentralContentPage { Data = { _item, new CentralContentItem { Id = Guid.NewGuid() } }, Total = 2 });
+        }
+
+        private static string Token()
+        {
+            var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(new byte[32]);
+            return new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(
+                expires: DateTime.UtcNow.AddMinutes(15),
+                signingCredentials: new Microsoft.IdentityModel.Tokens.SigningCredentials(key, Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256)));
+        }
+
+        private ContentController Controller(bool centralLogin = true)
+        {
+            var http = new DefaultHttpContext();
+            http.Items["User"] = new User { Id = "user-id", UserName = "gm" };
+            if (centralLogin)
+                http.Request.Headers.Cookie = $"CentralToken={Token()}";
+            return new ContentController(_mediator.Object, new Mock<ILobbyService>().Object, _central.Object) { ControllerContext = new ControllerContext { HttpContext = http } };
+        }
+
+        private Task<IActionResult> Add(bool centralLogin = true) => Controller(centralLogin).Add(_gameId, new AddContentRequest { Id = _item.Id });
+
+        private static (int Status, JObject Body) Read(IActionResult result)
+        {
+            var answer = Assert.IsAssignableFrom<ObjectResult>(result);
+            return (answer.StatusCode ?? 200, JObject.FromObject(answer.Value!));
+        }
+
+        private void AssertRefused(IActionResult result, int status, string code)
+        {
+            var (actual, body) = Read(result);
+            Assert.Equal((status, code), (actual, (string?)body["code"]));
+            Assert.False(string.IsNullOrEmpty((string?)body["error"]));
+            Assert.Null(_created);
+        }
+
+        [Fact]
+        public async Task Add_SavesTheFileWithItsCredits_WithinTheUploadLimits()
+        {
+            var folder = Guid.NewGuid();
+
+            var (status, body) = Read(await Controller().Add(_gameId, new AddContentRequest { Id = _item.Id, ParentFolder = folder }));
+
+            Assert.Equal(200, status);
+            Assert.False((bool)body["alreadyAdded"]!);
+            Assert.Equal(("Old mill", "image/webp", folder), (_created!.Name, _created.MimeType, _created.ParentFolder));
+            Assert.Equal(File, _created.Data);
+            Assert.False(_created.SkipQuota);
+            Assert.Equal(("Ann", "cc-by-4.0", "https://example.com/mill", _item.Id.ToString()),
+                (_created.Credits!.Author, _created.Credits.Licence, _created.Credits.SourceUrl, _created.Credits.CentralContentId));
+        }
+
+        [Theory]
+        [InlineData("own-free-use", "Uploader")] // their own work: they are its author
+        [InlineData("cc0", null)] // someone else's, whose name wasn't given
+        public async Task Add_CreditsTheUploader_OnlyForTheirOwnWork(string licence, string? author)
+        {
+            _item.Author = null;
+            _item.Licence = licence;
+
+            await Add();
+
+            Assert.Equal(author, _created!.Credits!.Author);
+        }
+
+        [Fact]
+        public async Task Add_ReturnsTheMaterial_WhenItIsInTheGameAlready()
+        {
+            var existing = _inGame[_item.Id.ToString()] = Guid.NewGuid();
+
+            var (_, body) = Read(await Add());
+
+            Assert.Equal((existing, true), ((Guid)body["id"]!, (bool)body["alreadyAdded"]!));
+            Assert.Null(_created);
+            _central.Verify(c => c.GetContentFileAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<long>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(new byte[] { 1, 2, 3, 5 })]
+        [InlineData(new byte[] { 1, 2, 3 })]
+        public async Task Add_Refuses_WhenTheFileIsNotTheOneDescribed(byte[] arrived)
+        {
+            _central.Setup(c => c.GetContentFileAsync(It.IsAny<string>(), _item.Id, It.IsAny<long>())).ReturnsAsync(arrived);
+
+            AssertRefused(await Add(), 502, "changed");
+        }
+
+        [Fact]
+        public async Task Add_Refuses_WhenTheItemHasNoHash()
+        {
+            _item.Sha256 = null;
+
+            AssertRefused(await Add(), 502, "changed");
+        }
+
+        [Fact]
+        public async Task Add_Refuses_BeforeDownloading_WhenTooBigOrOfAnUnknownKind()
+        {
+            _item.Size = 101L * 1024 * 1024;
+            AssertRefused(await Add(), 413, "too_big");
+
+            _item.Format = "svg";
+            AssertRefused(await Add(), 422, "unknown_format");
+
+            _central.Verify(c => c.GetContentFileAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<long>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Add_LetsTheUploadLimitAnswer()
+        {
+            _mediator.Setup(m => m.Send(It.IsAny<CreateResourceCommand>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UploadLimitException("Full."));
+
+            await Assert.ThrowsAsync<UploadLimitException>(() => Add()); // 413, by ApiExceptions
+        }
+
+        public static TheoryData<string> Actions() => new("List", "Thumbnail", "Add");
+
+        private Task<IActionResult> Call(string action, bool centralLogin = true) => action switch
+        {
+            "List" => Controller(centralLogin).List(_gameId),
+            "Thumbnail" => Controller(centralLogin).Thumbnail(_gameId, _item.Id),
+            _ => Add(centralLogin),
+        };
+
+        [Theory]
+        [MemberData(nameof(Actions))]
+        public async Task Everything_Refuses_APlayerWhoDoesNotRunTheGame(string action)
+        {
+            _player.IsOwner = false;
+
+            AssertRefused(await Call(action), 403, "not_gm");
+            _central.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task List_IsForACoGmToo()
+        {
+            _player.IsOwner = false;
+            _mediator.Setup(m => m.Send(It.Is<CheckPermissionsCommand>(c => c.EntityId == _gameId && c.RequiredPermission == Permission.Edit), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+            Assert.Equal(200, Read(await Call("List")).Status);
+        }
+
+        [Theory]
+        [MemberData(nameof(Actions))]
+        public async Task Everything_AsksForALogin_WhenTheCallerHasNoCentralLoginHere(string action)
+        {
+            AssertRefused(await Call(action, centralLogin: false), 403, CentralContentException.LoginNeeded);
+        }
+
+        [Theory]
+        [InlineData(false, 502, CentralContentException.Unreachable)]
+        [InlineData(true, 403, CentralContentException.LoginNeeded)]
+        public async Task List_TellsAnEndedLoginFromACentralThatIsDown(bool centralUp, int status, string code)
+        {
+            _central.Setup(c => c.GetMetaAsync()).ReturnsAsync(centralUp ? new CentralServerMeta() : null);
+            var controller = Controller(centralLogin: false);
+            controller.Request.Headers.Cookie = "CentralRefreshToken=refresh-1"; // and can't be renewed
+
+            AssertRefused(await controller.List(_gameId), status, code);
+        }
+
+        [Fact]
+        public async Task List_NamesTheMaterial_OfWhatTheGameHas()
+        {
+            var material = _inGame[_item.Id.ToString()] = Guid.NewGuid();
+
+            var page = Assert.IsType<CentralContentPage>(Assert.IsType<OkObjectResult>(await Controller().List(_gameId, "mill", "map", "water", 0)).Value);
+
+            Assert.Equal(new Guid?[] { material, null }, page.Data.ConvertAll(i => i.MaterialId));
+            _central.Verify(c => c.GetContentPageAsync(It.IsAny<string>(), new CentralContentQuery("mill", "map", "water", 1)));
+        }
+
+        [Fact]
+        public async Task List_PassesOnWhyCentralRefused()
+        {
+            _central.Setup(c => c.GetContentPageAsync(It.IsAny<string>(), It.IsAny<CentralContentQuery>()))
+                .ThrowsAsync(new CentralContentException(403, "Confirm your email.", "not_trusted"));
+
+            AssertRefused(await Call("List"), 403, "not_trusted");
+        }
+
+        [Fact]
+        public async Task Thumbnail_IsBase64()
+        {
+            _central.Setup(c => c.GetContentThumbnailAsync(It.IsAny<string>(), _item.Id)).ReturnsAsync(File);
+
+            Assert.Equal(Convert.ToBase64String(File), (string?)Read(await Call("Thumbnail")).Body["data"]);
+        }
+    }
+}

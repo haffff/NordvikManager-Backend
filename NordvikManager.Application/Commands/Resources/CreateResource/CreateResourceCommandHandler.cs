@@ -58,6 +58,7 @@ namespace NordvikManager.Application.Commands.Resources.CreateResource
                 PlayerId = player.Id,
                 Player   = player,
             };
+            ResourceCredits.Set(model, request.Credits);
 
             // Files go into the server's own folder, so editing the game is enough. (A finished
             // upload was checked when it started: big uploads go there for anyone.)

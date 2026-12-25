@@ -584,6 +584,97 @@ namespace NordvikManager.Services.Implementations
             }
         }
 
+        // ── Shared content ──
+
+        private const long MaxContentJson = 2 * 1024 * 1024;
+        private const long MaxThumbnail = 2 * 1024 * 1024;
+
+        public Task<CentralContentPage> GetContentPageAsync(string centralToken, CentralContentQuery query)
+        {
+            var parameters = new List<string> { $"page={query.Page}" };
+            void Add(string name, string? value)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    parameters.Add($"{name}={Uri.EscapeDataString(value.Trim())}");
+            }
+            Add("q", query.Search);
+            Add("type", query.Type);
+            Add("tag", query.Tag);
+            return GetContentJsonAsync<CentralContentPage>(centralToken, "?" + string.Join("&", parameters));
+        }
+
+        public Task<CentralContentItem> GetContentItemAsync(string centralToken, Guid id) =>
+            GetContentJsonAsync<CentralContentItem>(centralToken, $"/{id}");
+
+        public Task<byte[]> GetContentThumbnailAsync(string centralToken, Guid id) =>
+            GetContentAsync(centralToken, $"/{id}/thumbnail", MaxThumbnail);
+
+        public Task<byte[]> GetContentFileAsync(string centralToken, Guid id, long maxBytes) =>
+            GetContentAsync(centralToken, $"/{id}/file", maxBytes);
+
+        private async Task<T> GetContentJsonAsync<T>(string centralToken, string path) where T : class
+        {
+            var json = Encoding.UTF8.GetString(await GetContentAsync(centralToken, path, MaxContentJson));
+            try
+            {
+                return JsonConvert.DeserializeObject<T>(json) ?? throw new JsonException("Empty.");
+            }
+            catch (JsonException)
+            {
+                throw new CentralContentException(502, "The central server gave an answer this GM server can't read. Update the GM server and try again.", CentralContentException.Unreachable);
+            }
+        }
+
+        private async Task<byte[]> GetContentAsync(string centralToken, string path, long maxBytes)
+        {
+            try
+            {
+                using var response = await SendAuthenticatedAsync(centralToken,
+                    client => client.GetAsync($"{_centralServerUrl}/api/content{path}", HttpCompletionOption.ResponseHeadersRead));
+                if (!response.IsSuccessStatusCode)
+                    throw ContentRefused(response.StatusCode, await response.Content.ReadAsStringAsync(), isList: path.StartsWith('?'));
+
+                // Counted as it's read: the length header may be missing.
+                using var stream = await response.Content.ReadAsStreamAsync();
+                using var data = new System.IO.MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(buffer)) > 0)
+                {
+                    if (data.Length + read > maxBytes)
+                        throw new CentralContentException(502, "The central server sent more than it said it would, so the download was stopped.", "changed");
+                    data.Write(buffer, 0, read);
+                }
+                return data.ToArray();
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.IO.IOException)
+            {
+                throw new CentralContentException(502, CentralUnreachable, CentralContentException.Unreachable);
+            }
+        }
+
+        private static CentralContentException ContentRefused(HttpStatusCode status, string body, bool isList)
+        {
+            string? error = null, code = null;
+            try
+            {
+                var json = JObject.Parse(body);
+                error = json["error"]?.ToString();
+                code = json["code"]?.ToString();
+            }
+            catch (JsonException)
+            {
+            }
+            return status switch
+            {
+                HttpStatusCode.Unauthorized => new(403, "Your login on the central server has ended. Log out, log in again and try once more.", CentralContentException.LoginNeeded),
+                // An item that's gone is a 404 too, which Central explains itself.
+                HttpStatusCode.NotFound when isList => new(404, "The central server this GM server uses has no shared content.", CentralContentException.Unsupported),
+                >= HttpStatusCode.InternalServerError => new(502, error ?? "The central server has a problem. Please try again later.", CentralContentException.Unreachable),
+                _ => new((int)status, error ?? $"The central server refused this ({(int)status}).", code),
+            };
+        }
+
         private HttpClient CreateAuthenticatedClient(string accessToken)
         {
             // Bearer rather than a Cookie header, which a browser-wasm host can't set; Central

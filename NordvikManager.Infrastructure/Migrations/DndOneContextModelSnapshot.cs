@@ -691,6 +691,12 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.Property<Guid?>("AddonModelId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Author")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CentralContentId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ContentHash")
                         .HasColumnType("TEXT");
 
@@ -701,6 +707,9 @@ namespace NordvikManager.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Licence")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("MimeType")
@@ -714,6 +723,9 @@ namespace NordvikManager.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("PlayerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceUrl")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Storage")

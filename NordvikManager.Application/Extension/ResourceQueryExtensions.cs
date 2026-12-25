@@ -20,6 +20,10 @@ namespace NordvikManager.Application.Extension
                 Storage = r.Storage,
                 Path = r.Path,
                 Volume = r.Volume,
+                Author = r.Author,
+                Licence = r.Licence,
+                SourceUrl = r.SourceUrl,
+                CentralContentId = r.CentralContentId,
             });
     }
 }

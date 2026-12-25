@@ -51,5 +51,14 @@ namespace NordvikManager.Domain.Entities.Resources
 
         /// <summary>For audio: how loud this file plays, 0..1, wherever it's used (e.g. one recorded too loud). Null = full.</summary>
         public double? Volume { get; set; }
+
+        // Credits of a file added from Central's shared content; null for the GM's own files.
+        // They belong to the bytes: replacing the file clears them (ResourceCredits.Set).
+        public string? Author { get; set; }
+        /// <summary>Central's key for the licence, e.g. "cc-by-4.0".</summary>
+        public string? Licence { get; set; }
+        public string? SourceUrl { get; set; }
+        /// <summary>The item's id on Central, so it isn't added twice.</summary>
+        public string? CentralContentId { get; set; }
     }
 }
