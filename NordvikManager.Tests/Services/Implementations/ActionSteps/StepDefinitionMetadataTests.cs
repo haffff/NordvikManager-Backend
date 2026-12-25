@@ -52,7 +52,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var arg = Arg(step, argument).Arg;
 
-            Assert.Equal(("Shape", shapes), (arg.ConditionField, arg.ConditionValue));
+            Assert.Equal(new[] { shapes }, arg.Conditions!.Where(c => c.Field == "Shape").Select(c => c.Value));
             Assert.Equal("circle", Arg(step, "Shape").Arg.Default);
         }
 
@@ -79,9 +79,9 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var arg = Arg("Find", "Height").Arg;
 
-            var condition = Assert.Single(arg.Conditions!);
-            Assert.Equal(("Shape", "rect"), (condition.Field, condition.Value));
-            Assert.Null(Arg("Find", "Shape").Arg.Conditions);
+            Assert.Equal(new[] { ("What", "tokens|elements"), ("Shape", "rect") }, arg.Conditions!.Select(c => (c.Field, c.Value)));
+            Assert.Equal(new[] { ("What", "tokens|elements") }, Arg("Find", "Shape").Arg.Conditions!.Select(c => (c.Field, c.Value)));
+            Assert.Null(Arg("Find", "Name").Arg.Conditions);
         }
 
         // ── What a step gives back: the editor shows it under the step and in the variables panel ──
@@ -105,7 +105,22 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal("What", output.FieldsBy);
             Assert.Contains("cardId", output.FieldsByValue["tokens"]);
             Assert.Contains("isTemplate", output.FieldsByValue["cards"]);
+            Assert.Contains("currentTrackName", output.FieldsByValue["playlists"]);
+            Assert.Contains("mimeType", output.FieldsByValue["materials"]);
             Assert.Equal("First", output.SingleWhen);
+        }
+
+        // A ShowIf naming a kind Find doesn't know would hide its field for good.
+        [Fact]
+        public void Find_FieldsAreShownForKindsItKnows()
+        {
+            var find = StepDefinitionMetadata.Build(AllSteps().Single(s => s.Value == "Find"));
+            var kinds = Arg("Find", "Output").Arg.Output.FieldsByValue.Keys;
+
+            var unknown = find.Arguments.SelectMany(a => a.Conditions ?? Array.Empty<NordvikManager.Models.ArgumentCondition>())
+                .Where(c => c.Field == "What").SelectMany(c => c.Value.Split('|')).Except(kinds);
+
+            Assert.Empty(unknown);
         }
 
         [Fact]
@@ -141,6 +156,8 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Theory]
         [InlineData("Find", "tokens")]
         [InlineData("Find", "monsters")]
+        [InlineData("Find", "playlists")]
+        [InlineData("Find", "materials")]
         [InlineData("RollDice", "random")]
         [InlineData("GetPropertyValue", "hp")]
         [InlineData("RequestUserInput", "ask")]

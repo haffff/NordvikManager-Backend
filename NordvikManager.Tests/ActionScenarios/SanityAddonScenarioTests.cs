@@ -91,7 +91,7 @@ namespace NordvikManager.Tests.ActionScenarios
             ApplicationLayerModule.Register(collection, config);
             collection.AddSingleton<IDiceRandomSource, FixedDice>();
             collection.AddScoped<NordvikManager.Application.Interfaces.IGameEventLogger, LobbyGameEventLogger>();
-            collection.AddSingleton(new Mock<IPlaybackService>().Object);
+            collection.AddSingleton<IPlaybackService, PlaybackService>();
             NordvikManager.RealTimeLayerModule.RegisterGameServices(collection);
             // Internal to the API assembly, like its registration in Startup.
             collection.AddScoped(typeof(IActionProcessingService), typeof(IActionProcessingService).Assembly
@@ -728,6 +728,61 @@ namespace NordvikManager.Tests.ActionScenarios
             NoErrors();
             Assert.Equal("15", PropertyValue(goblinCard, "hp"));
             Assert.Contains(Chat(gm), m => m.Contains("Goblin: 15"));
+        }
+
+        private static JObject Step(string type, object data) => new() { ["Type"] = type, ["Data"] = JObject.FromObject(data) };
+
+        // Three music playlists of one track; their ids and the track's ("song").
+        private async Task<Dictionary<string, Guid>> SeedMusic()
+        {
+            using var scope = services.CreateScope();
+            var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+            var song = new NordvikManager.Domain.Entities.Resources.ResourceModel
+            {
+                Id = Guid.NewGuid(), GameId = gameId, PlayerId = gm.Id!.Value, Name = "song.mp3", MimeType = MimeType.MP3, Data = new byte[] { 1 },
+            };
+            var playlists = new[] { "Tavern", "Rain", "Battle" }.Select(name => new NordvikManager.Domain.Entities.PlaylistModel
+            {
+                Id = Guid.NewGuid(), GameId = gameId, Name = name, Description = "", Resources = { song },
+            }).ToList();
+            db.Add(song);
+            db.AddRange(playlists);
+            await db.SaveChangesAsync();
+            var ids = playlists.ToDictionary(p => p.Name, p => p.Id);
+            ids["song"] = song.Id;
+            return ids;
+        }
+
+        // The whole way: the database's playlists, what the running game plays, and the Playlist step.
+        [Fact]
+        public async Task Find_ActivePlaylists_StopsEachOfThem()
+        {
+            var ids = await SeedMusic();
+            await RunSteps(new Dictionary<string, object>(),
+                Step("Playlist", new { Operation = "Play", PlaylistId = ids["Tavern"].ToString() }),
+                Step("Playlist", new { Operation = "Play", PlaylistId = ids["Rain"].ToString() }),
+                Step("Playlist", new { Operation = "Pause", PlaylistId = ids["Rain"].ToString() }));
+            Assert.Equal(2, lobby.ActivePlaylistPlaybacks.Count);
+
+            await RunScript(@"
+                var names = function (options) { return game.find('playlists', options).map(function (p) { return p.name + ':' + p.state; }).sort().join(','); };
+                game.setProperty(vars.mapId, 'all', names({}));
+                game.setProperty(vars.mapId, 'active', names({ state: 'active' }));
+                game.setProperty(vars.mapId, 'track', game.find('playlists', { state: 'playing', first: true }).currentTrackName);
+                game.setProperty(vars.mapId, 'song', game.find('materials', { type: 'audio', nameContains: 'SONG' })[0].id);
+                return {};");
+            NoErrors();
+            Assert.Equal("Battle:stopped,Rain:paused,Tavern:playing", PropertyValue(mapId, "all"));
+            Assert.Equal("Rain:paused,Tavern:playing", PropertyValue(mapId, "active"));
+            Assert.Equal("song.mp3", PropertyValue(mapId, "track"));
+            Assert.Equal(ids["song"].ToString(), PropertyValue(mapId, "song"));
+
+            await RunSteps(new Dictionary<string, object>(),
+                Step("Find", new { What = "playlists", State = "active", Output = "active" }),
+                Step("ForEach", new { Collection = "active", ItemName = "music", Do = new[] { Step("Playlist", new { Operation = "Stop", PlaylistId = "%music.id%" }) } }));
+
+            NoErrors();
+            Assert.Empty(lobby.ActivePlaylistPlaybacks);
         }
 
         // updateElement takes plain JavaScript values: numbers and booleans.

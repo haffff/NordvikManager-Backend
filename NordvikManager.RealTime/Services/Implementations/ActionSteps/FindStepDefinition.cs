@@ -104,12 +104,12 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 if (Guid.TryParse((string?)playlist["id"], out var id))
                     gameLobby.ActivePlaylistPlaybacks.TryGetValue(id, out playback);
 
-                playlist["state"] = playback != null ? (playback.IsPaused ? "paused" : "playing")
-                    : (string?)playlist["kind"] == "soundboard" ? null : "stopped";
+                playlist["state"] = OrNull(playback != null ? (playback.IsPaused ? "paused" : "playing")
+                    : (string?)playlist["kind"] == "soundboard" ? null : "stopped");
                 // A concurrent playlist plays all its tracks: none is the current one.
                 var track = playback?.Mode == PlaybackMode.Sequential ? playback.CurrentTrackId : null;
-                playlist["currentTrackId"] = track?.ToString();
-                playlist["currentTrackName"] = track is Guid t && playback!.TrackNames.TryGetValue(t, out var name) ? name : null;
+                playlist["currentTrackId"] = OrNull(track?.ToString());
+                playlist["currentTrackName"] = OrNull(track is Guid t && playback!.TrackNames.TryGetValue(t, out var name) ? name : null);
             }
             return wanted switch
             {
@@ -118,6 +118,8 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 _ => playlists.Where(p => (string?)p["state"] == wanted).ToList(),
             };
         }
+
+        private static JToken OrNull(string? value) => value == null ? JValue.CreateNull() : new JValue(value);
 
         // The choice as listed (case ignored); the first one when empty.
         private static string OneOf(string? value, string argument, string[] choices) =>
