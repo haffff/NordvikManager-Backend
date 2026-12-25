@@ -52,7 +52,9 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 Height = OptionalNumber(data.Height, "Height"),
                 Angle = OptionalNumber(data.Angle, "Angle"),
             };
-            SetArea(command, data);
+            // Other kinds have no place; the editor hides these fields for them, but keeps what was typed.
+            if (OnMaps.Contains(what))
+                SetArea(command, data);
             var state = "any";
             if (what == "playlists")
             {

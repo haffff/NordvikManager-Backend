@@ -307,6 +307,16 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal(new PlaylistKind?[] { PlaylistKind.Music, PlaylistKind.Soundboard, null, null }, _finds.Select(f => f.PlaylistKind));
         }
 
+        // Left from when What was tokens: hidden now, so it mustn't stop the action.
+        [Fact]
+        public async Task AreaFields_AreIgnored_ForKindsNotOnAMap()
+        {
+            await Run(new { What = "playlists", Shape = "cone", Near = Guid.NewGuid().ToString(), Output = "p" });
+
+            Assert.Null(_finds[0].Shape);
+            Assert.Null(_finds[0].NearElementId);
+        }
+
         [Fact]
         public async Task Materials_PassTheirFilters()
         {
