@@ -83,6 +83,14 @@ namespace NordvikManager.Api.Endpoints
                     return Refused(502, "The file that arrived isn't the one that was shared, so it wasn't added. Please try again.", "changed");
 
                 var name = string.IsNullOrWhiteSpace(item.Title) ? "Shared image" : item.Title;
+                var credits = new ResourceCredits
+                {
+                    // "My own work" names no author: it's who shared it.
+                    Author = item.Author ?? (item.Licence == "own-free-use" ? item.Owner?.Name : null),
+                    Licence = item.Licence,
+                    SourceUrl = item.SourceUrl,
+                    CentralContentId = item.Id.ToString(),
+                };
                 var (_, id) = await _mediator.Send(new CreateResourceCommand
                 {
                     GameId = gameId,
@@ -92,16 +100,9 @@ namespace NordvikManager.Api.Endpoints
                     MimeType = mimeType,
                     ParentFolder = request.ParentFolder,
                     StorageKind = data.Length > Uploads.MaxBlobSize ? ResourceStorageKind.ManagedFile : ResourceStorageKind.Blob,
-                    Credits = new ResourceCredits
-                    {
-                        // "My own work" names no author: it's who shared it.
-                        Author = item.Author ?? (item.Licence == "own-free-use" ? item.Owner?.Name : null),
-                        Licence = item.Licence,
-                        SourceUrl = item.SourceUrl,
-                        CentralContentId = item.Id.ToString(),
-                    },
+                    Credits = credits,
                 });
-                await AnnounceAsync(gameId, player, id, name, mimeType);
+                await AnnounceAsync(gameId, player, id, name, mimeType, credits);
                 return ApiResult.Ok(new { id, name, alreadyAdded = false });
             });
 
@@ -136,7 +137,7 @@ namespace NordvikManager.Api.Endpoints
             _mediator.Send(new FindContentResourcesCommand { GameId = gameId, ContentIds = items.Select(i => i.ToString()).ToList() });
 
         // resource_add to whoever is connected and sees it (its maker and the GMs), as for any new material.
-        private async Task AnnounceAsync(Guid gameId, PlayerDTO player, Guid? id, string name, string mimeType)
+        private async Task AnnounceAsync(Guid gameId, PlayerDTO player, Guid? id, string name, string mimeType, ResourceCredits credits)
         {
             var lobby = _lobbyService.GetLobby(gameId);
             if (lobby == null)
@@ -145,7 +146,8 @@ namespace NordvikManager.Api.Endpoints
             {
                 Command = WebSocketCommandNames.ResourceAdd,
                 Result = WebSocketCommandNames.ResultOk,
-                Data = JToken.FromObject(new { id, name, path = (string?)null, mimeType, playerId = player.Id, playerName = player.Name }),
+                Data = JToken.FromObject(new { id, name, path = (string?)null, mimeType, playerId = player.Id, playerName = player.Name,
+                    author = credits.Author, licence = credits.Licence, sourceUrl = credits.SourceUrl, centralContentId = credits.CentralContentId }),
             });
         }
     }

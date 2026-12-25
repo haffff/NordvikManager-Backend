@@ -15,6 +15,9 @@ using NordvikManager.Domain.Entities.Auth;
 using NordvikManager.Domain.Enums;
 using NordvikManager.Services;
 using NordvikManager.Services.Interfaces;
+using NordvikManager.WebRTC;
+using NordvikManager.WebSockets;
+using NordvikManager.WebSockets.Core;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -31,6 +34,7 @@ namespace NordvikManager.Tests.Controllers
 
         private readonly Mock<IMediator> _mediator = new();
         private readonly Mock<ICentralServerService> _central = new();
+        private readonly Mock<ILobbyService> _lobbies = new();
         private readonly Guid _gameId = Guid.NewGuid();
         private readonly PlayerDTO _player = new() { Id = Guid.NewGuid(), Name = "GM", IsOwner = true };
         private readonly Dictionary<string, Guid> _inGame = new();
@@ -70,7 +74,7 @@ namespace NordvikManager.Tests.Controllers
             http.Items["User"] = new User { Id = "user-id", UserName = "gm" };
             if (centralLogin)
                 http.Request.Headers.Cookie = $"CentralToken={Token()}";
-            return new ContentController(_mediator.Object, new Mock<ILobbyService>().Object, _central.Object) { ControllerContext = new ControllerContext { HttpContext = http } };
+            return new ContentController(_mediator.Object, _lobbies.Object, _central.Object) { ControllerContext = new ControllerContext { HttpContext = http } };
         }
 
         private Task<IActionResult> Add(bool centralLogin = true) => Controller(centralLogin).Add(_gameId, new AddContentRequest { Id = _item.Id });
@@ -103,6 +107,24 @@ namespace NordvikManager.Tests.Controllers
             Assert.False(_created.SkipQuota);
             Assert.Equal(("Ann", "cc-by-4.0", "https://example.com/mill", _item.Id.ToString()),
                 (_created.Credits!.Author, _created.Credits.Licence, _created.Credits.SourceUrl, _created.Credits.CentralContentId));
+        }
+
+        // Open windows add the row from this, credits included, without loading the list again.
+        [Fact]
+        public async Task Add_TellsConnectedGms_WithTheCredits()
+        {
+            var lobby = TestLobby.Create(mediator: _mediator.Object);
+            var sent = new List<WebSocketCommand>();
+            var connection = new Mock<IPlayerConnection>();
+            connection.Setup(c => c.SendMessageToPlayer(It.IsAny<object>())).Callback<object>(m => { if (m is WebSocketCommand c) sent.Add(c); }).ReturnsAsync(true);
+            lobby.ConnectedPlayers[_player] = new List<IPlayerConnection> { connection.Object };
+            _lobbies.Setup(l => l.GetLobby(_gameId)).Returns(lobby);
+
+            var (_, body) = Read(await Add());
+
+            var data = Assert.Single(sent, c => c.Command == "resource_add").Data;
+            Assert.Equal(((string?)body["id"], "Ann", "cc-by-4.0", _item.Id.ToString()),
+                ((string?)data["id"], (string?)data["author"], (string?)data["licence"], (string?)data["centralContentId"]));
         }
 
         [Theory]
