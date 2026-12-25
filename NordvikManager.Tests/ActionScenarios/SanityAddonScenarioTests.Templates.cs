@@ -2,6 +2,7 @@ using NordvikManager.Application.ActionTemplates;
 using NordvikManager.Application.Commands.Actions;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Domain.Entities.BattleMap;
+using NordvikManager.Domain.Enums;
 using NordvikManager.Enums;
 using NordvikManager.Infrastructure.Interfaces;
 using NordvikManager.Services.Implementations.ActionSteps;
@@ -117,6 +118,36 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Equal("17", PropertyValue(goblinCard, "hp"));
             Assert.Equal("27", PropertyValue(orcCard, "hp"));
             Assert.Equal("4", PropertyValue(rat, "bar1_value"));
+        }
+
+        // Nothing checks who types a chat command, so the template browser puts this step first in
+        // one made for GMs (FrontEnd ActionTemplates/templates.js, GM_ONLY).
+        [Fact]
+        public async Task GmOnlyChatCommand_StopsAPlayer()
+        {
+            var steps = JArray.Parse(Template("damage_everyone").Content);
+            steps.Insert(0, JObject.FromObject(new
+            {
+                Type = "RequirePermission",
+                Data = new { Label = "Only GMs", EntityId = "%gameId%", Permission = "Edit", StopIfDenied = true },
+            }));
+            using (var scope = services.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new AddActionCommand
+                {
+                    GameId = gameId, Player = gm,
+                    Action = new ActionDto
+                    {
+                        Name = "hazard", Prefix = "mine", Description = "", IsEnabled = true, Content = steps.ToString(),
+                        Settings = Template("damage_everyone").Settings, Hook = Hook.ChatCommand, HookFilter = "hazard",
+                        GenericPermission = Permission.Execute, // so only the step can refuse
+                    },
+                });
+
+            await Run("mine/hazard", player, OnTheMap());
+            Assert.Equal("20", PropertyValue(goblinCard, "hp"));
+
+            await Run("mine/hazard", gm, OnTheMap());
+            Assert.NotEqual("20", PropertyValue(goblinCard, "hp"));
         }
 
         [Fact]
