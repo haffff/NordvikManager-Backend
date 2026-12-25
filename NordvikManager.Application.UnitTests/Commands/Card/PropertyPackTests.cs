@@ -167,6 +167,22 @@ namespace NordvikManager.Application.UnitTests.Commands.Card
         }
 
         [Fact]
+        public async Task Make_LeavesOutACopy_OfTheTemplatesSecret()
+        {
+            var id = Goblin("A", ("api_key", "old-secret"), ("hp", "7"));
+            using (var db = SeedContext())
+            {
+                db.Properties.Add(new PropertyModel { Id = Guid.NewGuid(), Name = "api_key", Value = "new-secret", IsProtected = true, ParentID = _templateId, Card = db.Cards.Single(c => c.Id == _templateId), EntityName = "CardModel" });
+                db.SaveChanges();
+            }
+
+            var made = await Make(id);
+
+            Assert.Equal(new[] { "hp" }, made.Pack.Entries[0].Properties.Keys);
+            Assert.Equal(new[] { "api_key" }, made.LeftOut);
+        }
+
+        [Fact]
         public async Task Make_Refuses_WhatCannotBeAPack()
         {
             var keyless = Guid.NewGuid();
@@ -207,6 +223,9 @@ namespace NordvikManager.Application.UnitTests.Commands.Card
         [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"t","entries":[{"name":"a","properties":{"hp":7}}]}""")]
         [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"t","entries":[{"name":"a","properties":{"Template_Id ":"x"}}]}""")]
         [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"t","entries":[{"name":" ","properties":{}}]}""")]
+        [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"t","entries":[{"name":"a","properties":{"hp":"\ud800"}}]}""")]
+        [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"t","entries":[{"name":"a","properties":{"\ud800":"7"}}]}""")]
+        [InlineData("""{"format":"nordvik-property-pack","version":1,"template":"\ud800","entries":[{"name":"a","properties":{}}]}""")]
         public void Read_Refuses_AnythingButNamesAndTexts(string json)
         {
             Assert.Throws<WrongArgumentsException>(() => PropertyPack.Read(Encoding.UTF8.GetBytes(json)));

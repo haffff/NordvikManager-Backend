@@ -51,6 +51,8 @@ namespace NordvikManager.Application.Commands.Card.PropertyPacks
                 throw WrongArgumentsException.Because($"The template \"{template.Name}\" has no key, so other games couldn't find it. Give it one in its settings.");
 
             var defaults = template.Properties.Where(p => p.Name != null).GroupBy(p => p.Name!).ToDictionary(g => g.Key, g => g.Last().Value ?? "");
+            // A card's copy of a protected value isn't marked as protected itself.
+            var secret = template.Properties.Where(p => p.IsProtected && p.Name != null).Select(p => p.Name!).ToHashSet();
             var here = await IdsHereAsync(request.GameId, cards.SelectMany(c => c.Properties).Select(p => p.Value), cancellationToken);
             var leftOut = new SortedSet<string>(StringComparer.Ordinal);
             var entries = new List<PropertyPackEntry>();
@@ -63,7 +65,7 @@ namespace NordvikManager.Application.Commands.Card.PropertyPacks
                     var value = property.Value ?? "";
                     if (PropertyPack.Reserved.Contains(name.Trim()) || (!property.IsProtected && defaults.TryGetValue(name, out var usual) && usual == value))
                         continue;
-                    if (property.IsProtected || name.Length > PropertyPack.MaxName || (Guid.TryParse(value, out var id) && here.Contains(id)))
+                    if (property.IsProtected || secret.Contains(name) || name.Length > PropertyPack.MaxName || (Guid.TryParse(value, out var id) && here.Contains(id)))
                         leftOut.Add(name);
                     else
                         properties[name] = value;

@@ -44,6 +44,11 @@ namespace NordvikManager.Application.Commands.Card.PropertyPacks
             {
                 throw Refused("it isn't valid JSON");
             }
+            catch (InvalidOperationException)
+            {
+                // Half of a character pair ("\ud800"): JSON, but not text.
+                throw Refused("it has text that can't be read");
+            }
         }
 
         private static PropertyPackEntry ReadEntry(JsonElement element)
