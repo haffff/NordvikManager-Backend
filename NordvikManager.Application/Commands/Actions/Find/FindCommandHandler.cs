@@ -1,3 +1,4 @@
+using NordvikManager.Application.Commands.Properties;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
@@ -177,11 +178,53 @@ namespace NordvikManager.Application.Commands.Actions.Find
                     f.X, f.Y, f.W, f.H)).ToList();
             }
 
+            var seen = SeenByPlayers(request.GameId, found);
             return found.Select(x => tokensOnly
-                    ? Shape(("id", x.Id), ("name", x.Name), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H), ("cardId", x.CardId), ("mapId", x.MapId))
+                    ? Shape(("id", x.Id), ("name", x.Name), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H), ("cardId", x.CardId), ("mapId", x.MapId), ("hidden", !seen.Contains(x.Id)))
                     : Shape(("id", x.Id), ("name", x.Name), ("type", x.Type), ("isToken", x.IsToken), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H),
-                        ("cardId", x.CardId), ("mapId", x.MapId), ("object", x.Object)))
+                        ("cardId", x.CardId), ("mapId", x.MapId), ("hidden", !seen.Contains(x.Id)), ("object", x.Object)))
                 .ToList();
+        }
+
+        // Which of these at least one player who isn't a GM may see: by its permissions, and not on a
+        // layer the GM hid or keeps for GMs (as the map shows it, layerVisibility.js).
+        private HashSet<Guid> SeenByPlayers(Guid gameId, List<Described> found)
+        {
+            if (found.Count == 0)
+                return new HashSet<Guid>();
+
+            var masterId = dbContext.Games.Where(g => g.Id == gameId).Select(g => g.MasterId).FirstOrDefault();
+            var onGame = dbContext.Permissions.Where(p => p.ModelID == gameId).ToList();
+            bool IsGm(Guid id) => id == masterId
+                || (onGame.FirstOrDefault(p => p.PlayerID == id) ?? onGame.FirstOrDefault(p => p.All))?.Permission.HasFlag(Permission.Edit) == true;
+            var players = dbContext.Players.Where(p => p.Game.Id == gameId && !p.System).Select(p => p.Id).ToList()
+                .Where(id => !IsGm(id)).ToHashSet();
+
+            var ids = found.Select(f => f.Id).ToList();
+            var seen = dbContext.Permissions.Where(p => ids.Contains(p.ModelID) && (p.Permission & Permission.Read) == Permission.Read)
+                .Select(p => new { p.ModelID, p.PlayerID, p.All }).AsEnumerable()
+                .Where(p => p.All || players.Contains(p.PlayerID))
+                .Select(p => p.ModelID).ToHashSet();
+
+            var hiddenLayers = HiddenLayers(gameId);
+            seen.ExceptWith(found.Where(f => hiddenLayers.Contains(f.Layer)).Select(f => f.Id));
+            return seen;
+        }
+
+        private HashSet<int> HiddenLayers(Guid gameId)
+        {
+            static bool Flag(PropertyListItemDTO item, string name) => bool.TryParse(item.Fields.GetValueOrDefault(name), out var on) && on;
+
+            var layers = dbContext.Properties
+                .Where(p => p.ParentID == gameId && p.Name == AddCustomLayerCommandHandler.ListPropertyName)
+                .Select(p => p.Value).FirstOrDefault();
+            List<PropertyListItemDTO> items;
+            try { items = PropertyListJson.Deserialize(layers); }
+            catch (Newtonsoft.Json.JsonException) { return new HashSet<int>(); }
+            return items
+                .Where(item => Flag(item, "hidden") || Flag(item, "gmOnly"))
+                .Select(item => int.TryParse(item.Fields.GetValueOrDefault("layerId"), out var number) ? number : (int?)null)
+                .OfType<int>().ToHashSet();
         }
 
         // The centre of one of this game's elements, on the map; null when there is none.
@@ -194,7 +237,7 @@ namespace NordvikManager.Application.Commands.Actions.Find
         }
 
         private readonly record struct Described(Guid Id, Guid MapId, int GridSize, string? Name, string? Type, bool IsToken,
-            double X, double Y, double W, double H, string? CardId, JObject Object);
+            double X, double Y, double W, double H, string? CardId, int Layer, JObject Object);
 
         // The element's canvas object, its size on the map and its centre.
         private Described? Describe(ElementModel element)
@@ -219,7 +262,7 @@ namespace NordvikManager.Application.Commands.Actions.Find
 
             return new Described(element.Id, element.MapId, element.Map?.GridSize is > 0 ? element.Map.GridSize : 50,
                 (string?)o["name"], (string?)o["type"], o["isToken"]?.Type == JTokenType.Boolean && (bool)o["isToken"]!,
-                x, y, w, h, string.IsNullOrEmpty(cardId) ? null : cardId, o);
+                x, y, w, h, string.IsNullOrEmpty(cardId) ? null : cardId, element.Layer, o);
         }
 
         private static JObject Shape(params (string Name, object? Value)[] fields)

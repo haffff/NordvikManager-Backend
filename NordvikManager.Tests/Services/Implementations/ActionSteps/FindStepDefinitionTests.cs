@@ -210,6 +210,10 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 
             await Run(new { What = "battleMaps", First = true, Output = "bm" });
             Assert.Equal(_views[0].Id, _finds[1].Id);
+
+            // Asked for by a part of its name: the first of those, not the one on screen.
+            await Run(new { What = "battleMaps", First = true, NameContains = "sid", Output = "bm" });
+            Assert.Null(_finds[2].Id);
         }
 
         [Fact]

@@ -17,6 +17,7 @@ using NordvikManager.Domain.Entities;
 using NordvikManager.Domain.Entities.BattleMap;
 using NordvikManager.Domain.Entities.Resources;
 using NordvikManager.Domain.Enums;
+using NordvikManager.Enums;
 using NordvikManager.Infrastructure.Interfaces;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +115,11 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
 
             }
 
+            // Its actions and action templates, read and checked before the game is touched, for the
+            // same reason as the dependencies below.
+            var actions = ReadActions(archive);
+            var actionTemplates = ReadActionTemplates(archive);
+
             // Everything this addon needs, found and checked before the game is touched: a
             // dependency that can't be fetched, is too old or depends back on the addon fails
             // here, while an update still has the old version installed.
@@ -162,8 +168,8 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             var total = dependencySteps.Count
                 + GetByFolder(archive, "scripts/").Count()
                 + GetByFolder(archive, "resources/").Count()
-                + GetByFolder(archive, "actions/").Count()
-                + GetByFolder(archive, "actiontemplates/").Count()
+                + actions.Count
+                + actionTemplates.Count
                 + GetByFolder(archive, "templates/").Count()
                 + GetByFolder(archive, "views/").Count();
             var current = 0;
@@ -197,8 +203,8 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
 
             await AddScripts(request, archive, addon, addonFolderId, game, ReportProgress);
             await AddResources(request, archive, addon, addonFolderId, game, ReportProgress);
-            await AddActions(request, archive, addon, game, ReportProgress);
-            AddActionTemplates(archive, addon, ReportProgress);
+            await AddActions(request, actions, addon, ReportProgress);
+            AddActionTemplates(actionTemplates, addon, ReportProgress);
             await AddTemplates(request, archive, addon, game, ReportProgress);
             await AddViews(request, archive, addon, game, ReportProgress);
             gameEventLogger.Info("AddonInstall", $"[trace] content added ({watch.ElapsedMilliseconds} ms), saving…");
@@ -373,12 +379,43 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             }
         }
 
-        private async Task AddActions(InstallAddonCommand request, ZipArchive archive, AddonModel addon, GameModel game, Action<string, string?> reportProgress)
-        {
-            foreach (var action in GetByFolder(archive, "actions/"))
+        /// <summary>The archive's actions, each checked as adding it does; the error says which file.</summary>
+        private static List<(string File, ActionDto Action)> ReadActions(ZipArchive archive) =>
+            GetByFolder(archive, "actions/").Select(entry => (entry.FullName, Checked(entry, () =>
             {
-                var dto = DeserializeAction(ReadToBytes(action), action.FullName);
+                var dto = DeserializeAction(ReadToBytes(entry), entry.FullName);
+                // E.g. a Chat Command action without its commands.
+                var (_, filterError) = HookFilters.Normalize(dto.Hook, dto.HookFilter);
+                if (filterError != null)
+                    throw WrongArgumentsException.Because(filterError);
+                ActionSettings.Normalize(dto.Settings);
+                return dto;
+            }))).ToList();
 
+        private static List<ActionTemplateModel> ReadActionTemplates(ZipArchive archive)
+        {
+            var keys = new HashSet<string>();
+            return GetByFolder(archive, "actiontemplates/").Select(entry => Checked(entry, () =>
+            {
+                var template = ActionTemplateFile.Parse(System.Text.Encoding.UTF8.GetString(ReadToBytes(entry)));
+                return keys.Add(template.Key!) ? template
+                    : throw WrongArgumentsException.Because($"another template of the addon has the key '{template.Key}'.");
+            })).ToList();
+        }
+
+        private static T Checked<T>(ZipArchiveEntry entry, Func<T> read)
+        {
+            try { return read(); }
+            catch (Exception e) when (e is WrongArgumentsException or JsonException or InvalidOperationException)
+            {
+                throw WrongArgumentsException.Because($"{entry.FullName}: {e.Message}");
+            }
+        }
+
+        private async Task AddActions(InstallAddonCommand request, List<(string File, ActionDto Action)> actions, AddonModel addon, Action<string, string?> reportProgress)
+        {
+            foreach (var (file, dto) in actions)
+            {
                 dto.Prefix = addon.Key;
                 dto.Source = null; // the addon's own, not a copy of a template
                 // ActionDto.IsEnabled has no explicit default, so it deserializes to false
@@ -401,8 +438,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
                 }
                 catch (WrongArgumentsException e)
                 {
-                    // E.g. a Chat Command action without its commands: say which file.
-                    throw WrongArgumentsException.Because($"{action.FullName}: {e.Message}");
+                    throw WrongArgumentsException.Because($"{file}: {e.Message}");
                 }
 
                 var actionModel = dbContext.Actions.Find(result)
@@ -422,21 +458,10 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
         }
 
         /// <summary>Templates GMs make their own actions from: kept with the addon, not run.</summary>
-        private void AddActionTemplates(ZipArchive archive, AddonModel addon, Action<string, string?> reportProgress)
+        private static void AddActionTemplates(List<ActionTemplateModel> templates, AddonModel addon, Action<string, string?> reportProgress)
         {
-            foreach (var entry in GetByFolder(archive, "actiontemplates/"))
+            foreach (var template in templates)
             {
-                ActionTemplateModel template;
-                try
-                {
-                    template = ActionTemplateFile.Parse(System.Text.Encoding.UTF8.GetString(ReadToBytes(entry)));
-                    if (addon.ActionTemplates!.Any(t => t.Key == template.Key))
-                        throw WrongArgumentsException.Because($"another template of the addon has the key '{template.Key}'.");
-                }
-                catch (WrongArgumentsException e)
-                {
-                    throw WrongArgumentsException.Because($"{entry.FullName}: {e.Message}");
-                }
                 addon.ActionTemplates!.Add(template);
                 reportProgress("action templates", $"Added action template '{template.Name}'");
             }

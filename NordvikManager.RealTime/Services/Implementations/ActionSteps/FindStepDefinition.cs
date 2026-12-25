@@ -72,7 +72,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
                 command.MapId = await ActiveMap.MapIdAsync(mediator, gameLobby, variables, "Find", data.MapId);
 
             // The battle map view "first" means the one the player is looking at.
-            if (what == "battleMaps" && data.First && command.Id == null && command.Name == null)
+            if (what == "battleMaps" && data.First && command.Id == null && command.Name == null && string.IsNullOrWhiteSpace(command.NameContains))
                 command.Id = (await ActiveMap.BattleMapAsync(mediator, gameLobby, variables, null))?.Id;
 
             var found = await mediator.Send(command) ?? new List<JObject>();

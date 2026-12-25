@@ -2,7 +2,7 @@
   "key": "roll_initiative",
   "name": "Roll initiative for everyone",
   "category": "combat",
-  "description": "Rolls initiative for every token on the map, puts them in the turn order and sorts it.",
+  "description": "Rolls initiative for every token on the map, puts them in the turn order and sorts it. Tokens players can't see are hidden in it too.",
   "start": [
     "toolbar",
     "chatCommand"
@@ -104,7 +104,8 @@
               "Label": "Add it",
               "Operation": "Add",
               "ElementId": "%target.id%",
-              "Initiative": "%total%"
+              "Initiative": "%total%",
+              "Hidden": "%target.hidden%"
             }
           }
         ]
@@ -115,6 +116,22 @@
       "Data": {
         "Label": "Highest first",
         "Operation": "Sort"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "A new turn order starts at the top",
+        "Condition": "'%startOver%' = 'true'",
+        "Then": [
+          {
+            "Type": "TurnOrder",
+            "Data": {
+              "Label": "Start round 1",
+              "Operation": "Reset"
+            }
+          }
+        ]
       }
     }
   ]

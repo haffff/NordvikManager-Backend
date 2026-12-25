@@ -756,6 +756,27 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
             Assert.Contains("ActionTemplates/bad.json: 'Bad'", e.Message);
         }
 
+        // Found before the old version goes: an update that can't be installed leaves it as it was.
+        [Theory]
+        [InlineData("ActionTemplates/bad.json", "{\"key\":\"bad\",\"name\":\"Bad\"}")]
+        [InlineData("actions/bad.json", "{\"name\":\"Bad\",")]
+        [InlineData("actions/bad.json", "[]")]
+        [InlineData("actions/bad.json", "{\"name\":\"Bad\",\"hook\":19,\"content\":[]}")]
+        [InlineData("actions/bad.json", "{\"name\":\"Bad\",\"settings\":[{\"key\":\"playerId\"}],\"content\":[]}")]
+        public async Task Handle_Update_WithAWrongFile_KeepsTheOldVersion(string file, string json)
+        {
+            var game = BuildGame();
+            await Handler().Handle(ValidCommand(game, Player(), BuildAddonZip(BasicInfoJson)), CancellationToken.None);
+            var update = ValidCommand(game, Player(), BuildAddonZip(BasicInfoJson, (file, json)));
+            update.Reinstall = true;
+
+            var e = await Assert.ThrowsAsync<WrongArgumentsException>(() => Handler().Handle(update, CancellationToken.None));
+
+            Assert.StartsWith(file + ": ", e.Message);
+            Mediator.Verify(m => m.Send(It.IsAny<NordvikManager.Application.Commands.Addons.UninstallAddon.UninstallAddonCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+            Assert.Single(Db.Addons.Where(a => a.Key == "dnd5e"));
+        }
+
         // An addon's own action may have settings, written as a list; it never counts as a copy of a template.
         [Fact]
         public async Task Handle_ActionWithSettings_GetsThemAsText()

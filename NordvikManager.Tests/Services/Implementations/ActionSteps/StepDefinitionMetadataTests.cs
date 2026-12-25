@@ -266,7 +266,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var hooks = HookInfo.GetAll();
             Assert.NotEmpty(hooks);
             Assert.Empty(hooks.Where(h => h.Variables.Length == 0).Select(h => h.Key));
-            Assert.Equal(new[] { "ChatCommand", "ChatArgs", "ChatText", "Player" },
+            Assert.Equal(new[] { "ChatCommand", "ChatArgs", "ChatText", "Player", "battleMapId", "mapId" },
                 hooks.Single(h => h.Key == nameof(Hook.ChatCommand)).Variables);
         }
 

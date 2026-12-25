@@ -79,8 +79,8 @@ namespace NordvikManager.Application.Commands.Actions.Find
     {
         public static readonly IReadOnlyDictionary<string, string[]> Fields = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["tokens"] = new[] { "id", "name", "x", "y", "w", "h", "cardId", "mapId" },
-            ["elements"] = new[] { "id", "name", "type", "isToken", "x", "y", "w", "h", "cardId", "mapId", "object" },
+            ["tokens"] = new[] { "id", "name", "x", "y", "w", "h", "cardId", "mapId", "hidden" },
+            ["elements"] = new[] { "id", "name", "type", "isToken", "x", "y", "w", "h", "cardId", "mapId", "hidden", "object" },
             ["cards"] = new[] { "id", "name", "key", "isTemplate", "isHidden" },
             ["maps"] = new[] { "id", "name", "gridSize", "width", "height" },
             ["battleMaps"] = new[] { "id", "name", "mapId" },

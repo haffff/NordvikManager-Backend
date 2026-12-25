@@ -158,10 +158,18 @@
                   }
                 },
                 {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Is it a number",
+                    "Output": "",
+                    "Script": "return { hasHp: /^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(String(vars.hp)) ? \"yes\" : \"no\" };"
+                  }
+                },
+                {
                   "Type": "If",
                   "Data": {
                     "Label": "Only when it has HP",
-                    "Condition": "'%hp%' <> ''",
+                    "Condition": "'%hasHp%' = 'yes'",
                     "Then": [
                       {
                         "Type": "Property",

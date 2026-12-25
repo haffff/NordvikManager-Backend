@@ -99,6 +99,35 @@ namespace NordvikManager.Application.UnitTests.Commands.Actions
 
         private static IEnumerable<string?> Names(List<JObject> found) => found.Select(x => (string?)x["name"]).OrderBy(x => x);
 
+        // hidden: no player who isn't a GM sees it, by its permissions or its layer.
+        [Fact]
+        public async Task Tokens_SayWhetherPlayersSeeThem()
+        {
+            using (var seed = SeedContext())
+            {
+                var wizard = seed.Players.Single(p => p.Name == "Wizard").Id;
+                seed.Permissions.AddRange(
+                    new() { ModelID = goblin, All = true, Permission = Permission.Read },
+                    new() { ModelID = rat, All = true, Permission = Permission.None },
+                    new() { ModelID = rat, PlayerID = PlayerId, Permission = Permission.All },
+                    new() { ModelID = farToken, PlayerID = wizard, Permission = Permission.Read });
+                seed.SaveChanges();
+            }
+            async Task<string> Hidden() => string.Join(",", Names((await Find(new FindCommand { What = "tokens", MapId = mapId })).Where(x => (bool)x["hidden"]!).ToList()));
+            Assert.Equal("Rat", await Hidden());
+
+            using (var seed = SeedContext())
+            {
+                seed.Elements.Single(e => e.Id == goblin).Layer = 101;
+                seed.Properties.Add(new PropertyModel { EntityName = "GameModel", ParentID = gameId, Name = "customLayers", Value = "[{\"id\":\"a\",\"fields\":{\"name\":\"Ambush\",\"layerId\":\"101\",\"hidden\":\"false\",\"gmOnly\":\"true\"}}]" });
+                // A co-GM isn't one of the players.
+                seed.Permissions.Add(new() { ModelID = gameId, PlayerID = seed.Players.Single(p => p.Name == "Wizard").Id, Permission = Permission.All });
+                seed.SaveChanges();
+            }
+            Db.ChangeTracker.Clear(); // else the goblin read before
+            Assert.Equal("Far,Goblin,Rat", await Hidden());
+        }
+
         [Fact]
         public async Task Tokens_OfAMap_WithTheirCentreAndCard()
         {

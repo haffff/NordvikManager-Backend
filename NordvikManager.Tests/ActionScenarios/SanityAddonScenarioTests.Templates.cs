@@ -209,6 +209,56 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Equal("3 Far orc 7", PropertyValue(goblinCard, "order"));
         }
 
+        private async Task<JArray> TurnOrderEntries()
+        {
+            await RunSteps(
+                new JObject { ["Type"] = "TurnOrder", ["Data"] = new JObject { ["Operation"] = "Get", ["Result"] = "order" } },
+                new JObject { ["Type"] = "RunScript", ["Data"] = new JObject { ["Output"] = "", ["Script"] = "return { text: JSON.stringify(vars.order.Entries.map(e => ({ name: e.Name, hidden: e.Hidden, current: e.Id === vars.order.CurrentEntryId }))) };" } },
+                SetTo(goblinCard, "order=%text%"));
+            NoErrors();
+            return JArray.Parse(PropertyValue(goblinCard, "order")!);
+        }
+
+        [Fact]
+        public async Task RollInitiative_HidesTokensPlayersCantSee_AndTheTopOneStarts()
+        {
+            using (var scope = services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<IDbContext>();
+                db.Permissions.Add(new NordvikManager.Domain.Entities.Security.PermissionModel
+                {
+                    Id = Guid.NewGuid(), ModelID = rat, All = true, Permission = Permission.Read,
+                });
+                await db.SaveChangesAsync();
+            }
+            await RunSteps(SetTo(orcCard, "initiative=4")); // the last one added
+
+            await Run(await Make("roll_initiative"), gm, OnTheMap());
+
+            NoErrors();
+            var order = await TurnOrderEntries();
+            Assert.Equal(new[] { "Rat" }, order.Where(e => !(bool)e["hidden"]!).Select(e => (string?)e["name"]));
+            Assert.Equal("Far orc", (string?)order[0]["name"]);
+            Assert.True((bool)order[0]["current"]!);
+        }
+
+        // "20/20" isn't a number: that token is left out instead of stopping the damage to the rest.
+        [Theory]
+        [InlineData("damage_everyone", "4")]
+        [InlineData("area_damage", "0")]
+        public async Task Damage_LeavesOutATokenWhoseHpIsntANumber(string key, string ratHp)
+        {
+            gmAnswer = "yes";
+            pointAnswer = JObject.FromObject(new { x = 150, y = 125, mapId });
+            await RunSteps(SetTo(goblinCard, "hp=20/20"));
+
+            await Run(await Make(key), gm, OnTheMap());
+
+            NoErrors();
+            Assert.Equal("20/20", PropertyValue(goblinCard, "hp"));
+            Assert.Equal(ratHp, PropertyValue(rat, "bar1_value"));
+        }
+
         [Fact]
         public async Task ChangeScene_DoesOnlyWhatIsFilledIn()
         {
