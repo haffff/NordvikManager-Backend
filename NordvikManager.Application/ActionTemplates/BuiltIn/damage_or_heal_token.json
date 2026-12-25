@@ -1,0 +1,83 @@
+{
+  "key": "damage_or_heal_token",
+  "name": "Damage or heal a token",
+  "category": "combat",
+  "description": "Right-click a token to roll damage or healing and change its hit points.",
+  "start": [
+    "tokenMenu"
+  ],
+  "settings": [
+    {
+      "key": "title",
+      "label": "What it is called",
+      "type": "text",
+      "default": "Hit"
+    },
+    {
+      "key": "effect",
+      "label": "What it does",
+      "type": "choice",
+      "default": "damage",
+      "options": [
+        "damage",
+        "heal"
+      ]
+    },
+    {
+      "key": "dice",
+      "label": "How much",
+      "type": "dice",
+      "default": "1d8"
+    },
+    {
+      "key": "hpProperty",
+      "label": "Hit points property",
+      "type": "text",
+      "default": "hp",
+      "help": "The property on cards that holds hit points. Tokens without a card use Bar 1."
+    }
+  ],
+  "content": [
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "The token",
+        "What": "tokens",
+        "Id": "%elementId%",
+        "AllMaps": true,
+        "First": true,
+        "Output": "target"
+      }
+    },
+    {
+      "Type": "RollDice",
+      "Data": {
+        "Label": "How much",
+        "DiceString": "%dice%",
+        "OutputVariable": "rolled",
+        "SimpleOutput": true,
+        "PrintToChat": true,
+        "ChatTitle": "%title%: %target.name%"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Damage or healing, and where its HP is",
+        "Output": "",
+        "Script": "var t = vars.target;\nvar amount = Number(vars.rolled) || 0;\nreturn {\n  change: vars.effect === \"heal\" ? amount : -amount,\n  hpOf: t.cardId || t.id,\n  hpName: t.cardId ? vars.hpProperty : \"bar1_value\"\n};"
+      }
+    },
+    {
+      "Type": "Property",
+      "Data": {
+        "Label": "Change its HP",
+        "Operation": "Change",
+        "ParentId": "%hpOf%",
+        "PropertyName": "%hpName%",
+        "Amount": "%change%",
+        "Min": "0"
+      }
+    }
+  ]
+}

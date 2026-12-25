@@ -1,0 +1,30 @@
+{
+  "key": "play_sound",
+  "name": "Play a sound",
+  "category": "sound",
+  "description": "A button or chat command that plays one sound for everyone.",
+  "start": [
+    "toolbar",
+    "chatCommand",
+    "manual"
+  ],
+  "command": "sfx",
+  "settings": [
+    {
+      "key": "sound",
+      "label": "Sound",
+      "type": "sound",
+      "required": true
+    }
+  ],
+  "content": [
+    {
+      "Type": "Sound",
+      "Data": {
+        "Label": "Play it",
+        "Operation": "Play",
+        "ResourceId": "%sound%"
+      }
+    }
+  ]
+}

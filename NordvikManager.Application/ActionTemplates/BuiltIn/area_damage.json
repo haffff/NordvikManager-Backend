@@ -1,0 +1,187 @@
+{
+  "key": "area_damage",
+  "name": "Area damage",
+  "category": "combat",
+  "description": "The player aims an area on the map, damage is rolled, and the tokens in it lose hit points. The GM can be asked first: full, half or none.",
+  "forPlayers": true,
+  "start": [
+    "mapMenu",
+    "toolbar",
+    "chatCommand"
+  ],
+  "command": "fireball",
+  "settings": [
+    {
+      "key": "title",
+      "label": "What it is called",
+      "type": "text",
+      "default": "Fireball"
+    },
+    {
+      "key": "damageDice",
+      "label": "Damage",
+      "type": "dice",
+      "default": "8d6"
+    },
+    {
+      "key": "radius",
+      "label": "Radius (squares)",
+      "type": "number",
+      "default": "4",
+      "min": 0.5,
+      "max": 100
+    },
+    {
+      "key": "askGm",
+      "label": "Ask the GM before applying it",
+      "type": "yesNo",
+      "default": "true"
+    },
+    {
+      "key": "hpProperty",
+      "label": "Hit points property",
+      "type": "text",
+      "default": "hp",
+      "help": "The property on cards that holds hit points. Tokens without a card use Bar 1."
+    }
+  ],
+  "content": [
+    {
+      "Type": "RequestPoint",
+      "Data": {
+        "Label": "Aim",
+        "Message": "Where does it go off?",
+        "Shape": "circle",
+        "Radius": "%radius%",
+        "SnapToGrid": "corner",
+        "Output": "point"
+      }
+    },
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "Tokens in the area",
+        "What": "tokens",
+        "Near": "%point%",
+        "Radius": "%radius%",
+        "Output": "hit"
+      }
+    },
+    {
+      "Type": "ShowMarker",
+      "Data": {
+        "Label": "Show the area while this runs",
+        "Shape": "circle",
+        "At": "%point%",
+        "Radius": "%radius%",
+        "UntilActionEnds": true
+      }
+    },
+    {
+      "Type": "RollDice",
+      "Data": {
+        "Label": "Damage",
+        "DiceString": "%damageDice%",
+        "OutputVariable": "rolled",
+        "SimpleOutput": true,
+        "PrintToChat": true,
+        "ChatTitle": "%playerName%: %title%"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Who was hit",
+        "Output": "",
+        "Script": "return { hitNames: vars.hit.map(function (t) { return t.name; }).join(\", \") || \"nobody\", answer: \"yes\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Ask the GM",
+        "Condition": "'%askGm%' = 'true'",
+        "Then": [
+          {
+            "Type": "RequestUserInput",
+            "Data": {
+              "Label": "Full, half or none",
+              "UserID": "%gmId%",
+              "ShowDialog": true,
+              "Options": "yes\nhalf\nno",
+              "StopIfCancelled": false,
+              "Output": "answer",
+              "Message": "%playerName%: %rolled% damage to %hitNames%. Apply it?"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "How much",
+        "Output": "",
+        "Script": "var a = String(vars.answer || \"\").toLowerCase();\nvar d = Number(vars.rolled) || 0;\nreturn { damage: a === \"yes\" ? d : a === \"half\" ? Math.floor(d / 2) : 0 };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Apply it",
+        "Condition": "%damage% > 0",
+        "Then": [
+          {
+            "Type": "ForEach",
+            "Data": {
+              "Label": "Each token hit",
+              "Collection": "hit",
+              "ItemName": "target",
+              "Do": [
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Where its HP is",
+                    "Output": "",
+                    "Script": "var t = vars.target;\nreturn t.cardId ? { hpOf: t.cardId, hpName: vars.hpProperty } : { hpOf: t.id, hpName: \"bar1_value\" };"
+                  }
+                },
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Its HP",
+                    "Operation": "Get",
+                    "ParentId": "%hpOf%",
+                    "PropertyName": "%hpName%",
+                    "DefaultValue": "",
+                    "Output": "hp"
+                  }
+                },
+                {
+                  "Type": "If",
+                  "Data": {
+                    "Label": "Only when it has HP",
+                    "Condition": "'%hp%' <> ''",
+                    "Then": [
+                      {
+                        "Type": "Property",
+                        "Data": {
+                          "Label": "Lower it",
+                          "Operation": "Change",
+                          "ParentId": "%hpOf%",
+                          "PropertyName": "%hpName%",
+                          "Amount": "-%damage%",
+                          "Min": "0"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

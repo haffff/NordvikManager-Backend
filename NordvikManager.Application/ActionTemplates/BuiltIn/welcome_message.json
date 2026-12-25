@@ -1,0 +1,37 @@
+{
+  "key": "welcome_message",
+  "name": "Welcome message",
+  "category": "session",
+  "description": "Whispers a message to each player when they have loaded the game: where the party is, house rules, what to prepare.",
+  "start": [
+    "event"
+  ],
+  "hook": 5,
+  "settings": [
+    {
+      "key": "title",
+      "label": "Greeting",
+      "type": "text",
+      "default": "Welcome",
+      "help": "The player's name comes after it."
+    },
+    {
+      "key": "message",
+      "label": "Message",
+      "type": "longText",
+      "default": "Last time the party reached the city gates."
+    }
+  ],
+  "content": [
+    {
+      "Type": "SendChat",
+      "Data": {
+        "Label": "Greet them",
+        "Template": "Text",
+        "Title": "%title%, %playerName%!",
+        "Message": "%message%",
+        "Player": "%playerId%"
+      }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-﻿using NordvikManager.Application.Exceptions;
+﻿using NordvikManager.Application.ActionTemplates;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Enums;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Extension;
@@ -31,6 +32,7 @@ namespace NordvikManager.Application.Commands.Actions
             var (hookFilter, filterError) = HookFilters.Normalize(request.Action.Hook, request.Action.HookFilter);
             if (filterError != null)
                 throw WrongArgumentsException.Because(filterError);
+            var settings = ActionSettings.Normalize(request.Action.Settings);
 
             action.Hook = request.Action.Hook;
             action.HookFilter = hookFilter;
@@ -39,6 +41,13 @@ namespace NordvikManager.Application.Commands.Actions
             action.Name = request.Action.Name;
             action.Description = request.Action.Description;
             action.Content = request.Action.Content;
+            if (request.Action.Settings != null)
+                action.Settings = settings;
+            if (request.Action.Source == string.Empty)
+            {
+                action.Source = null;
+                action.SourceNetwork = null;
+            }
 
             if (request.Action.GenericPermission.HasValue)
             {

@@ -1,0 +1,84 @@
+{
+  "key": "random_table",
+  "name": "Roll on a table",
+  "category": "dice",
+  "description": "Picks a random line from your list: rumours, loot, weather, wild magic. Show it to everyone or only to the GM.",
+  "start": [
+    "chatCommand",
+    "toolbar"
+  ],
+  "command": "table",
+  "settings": [
+    {
+      "key": "title",
+      "label": "Name of the table",
+      "type": "text",
+      "default": "Rumours"
+    },
+    {
+      "key": "lines",
+      "label": "One result per line",
+      "type": "longText",
+      "default": "The mill is haunted.\nThe baker owes a dragon money.\nSomeone moves the gravestones at night."
+    },
+    {
+      "key": "gmOnly",
+      "label": "Only the GM sees it",
+      "type": "yesNo",
+      "default": "false"
+    }
+  ],
+  "content": [
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "The lines",
+        "Output": "",
+        "Script": "var list = String(vars.lines).split(\"\\n\").map(function (x) { return x.trim(); }).filter(function (x) { return x; });\nreturn { list: list, count: list.length, reader: vars.gmOnly === \"true\" ? vars.gmId : \"\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "An empty table",
+        "Condition": "%count% = 0",
+        "Then": [
+          {
+            "Type": "Exit",
+            "Data": {
+              "Label": "Stop",
+              "Message": "The table has no lines: fill them in under the action's settings."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RollDice",
+      "Data": {
+        "Label": "Pick a line",
+        "DiceString": "1d%count%",
+        "OutputVariable": "pick",
+        "SimpleOutput": true
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "The picked line",
+        "Output": "",
+        "Script": "return { result: vars.list[Number(vars.pick) - 1] };"
+      }
+    },
+    {
+      "Type": "SendChat",
+      "Data": {
+        "Label": "Show it",
+        "Template": "Text",
+        "Title": "%title%",
+        "Message": "%result%",
+        "Player": "%reader%"
+      }
+    }
+  ]
+}

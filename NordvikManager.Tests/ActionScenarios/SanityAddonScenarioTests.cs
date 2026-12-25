@@ -42,7 +42,7 @@ namespace NordvikManager.Tests.ActionScenarios
     // marked cards, and random damage to every token on a map.
     // One at a time with the other scenario classes: they share the application's static set-up.
     [Collection("ActionScenarios")]
-    public class SanityAddonScenarioTests : IDisposable
+    public partial class SanityAddonScenarioTests : IDisposable
     {
         // Every die shows 3 (or its highest face when that is lower).
         private sealed class FixedDice : IDiceRandomSource
@@ -965,7 +965,7 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.Equal("4", PropertyValue(goblinCard, "hp"));
         }
 
-        // The editor's damage templates (FrontEnd actionTemplates.js, damageTarget): lower HP only where there is some.
+        // The built-in damage templates (Application/ActionTemplates/BuiltIn): lower HP only where there is some.
         [Theory]
         [InlineData("7", "3")]
         [InlineData("2", "0")]

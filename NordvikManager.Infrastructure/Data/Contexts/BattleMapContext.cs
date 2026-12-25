@@ -125,18 +125,28 @@ namespace NordvikManager.Data.Contexts
 
             // Where an addon connects (info.json "network"), as JSON in one column. Null: it
             // doesn't say; "{}" (no hosts): nowhere.
+            var networkToJson = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<AddonNetwork?, string?>(
+                network => network == null ? null : System.Text.Json.JsonSerializer.Serialize(network, (System.Text.Json.JsonSerializerOptions?)null),
+                text => string.IsNullOrEmpty(text)
+                    ? null
+                    : System.Text.Json.JsonSerializer.Deserialize<AddonNetwork>(text, (System.Text.Json.JsonSerializerOptions?)null));
+            var networkComparer = new ValueComparer<AddonNetwork?>(
+                (a, b) => (a == null && b == null) || (a != null && b != null && a.UserHosts == b.UserHosts
+                    && (a.Hosts ?? new()).SequenceEqual(b.Hosts ?? new())),
+                network => network == null ? 0 : HashCode.Combine(network.UserHosts, string.Join(" ", network.Hosts ?? new())),
+                network => network == null ? null : new AddonNetwork { Hosts = network.Hosts == null ? null : network.Hosts.ToList(), UserHosts = network.UserHosts });
+            modelBuilder.Entity<ActionModel>()
+                .Property(a => a.SourceNetwork)
+                .HasConversion(networkToJson, networkComparer);
+
+            modelBuilder.Entity<AddonModel>()
+                .HasMany(a => a.ActionTemplates)
+                .WithOne()
+                .OnDelete(DeleteBehavior.Cascade);
+
             modelBuilder.Entity<AddonModel>()
                 .Property(a => a.Network)
-                .HasConversion(
-                    network => network == null ? null : System.Text.Json.JsonSerializer.Serialize(network, (System.Text.Json.JsonSerializerOptions?)null),
-                    text => string.IsNullOrEmpty(text)
-                        ? null
-                        : System.Text.Json.JsonSerializer.Deserialize<AddonNetwork>(text, (System.Text.Json.JsonSerializerOptions?)null),
-                    new ValueComparer<AddonNetwork?>(
-                        (a, b) => (a == null && b == null) || (a != null && b != null && a.UserHosts == b.UserHosts
-                            && (a.Hosts ?? new()).SequenceEqual(b.Hosts ?? new())),
-                        network => network == null ? 0 : HashCode.Combine(network.UserHosts, string.Join(" ", network.Hosts ?? new())),
-                        network => network == null ? null : new AddonNetwork { Hosts = network.Hosts == null ? null : network.Hosts.ToList(), UserHosts = network.UserHosts }));
+                .HasConversion(networkToJson, networkComparer);
 
             modelBuilder.Entity<MapModel>()
                 .HasMany(m => m.Elements)
@@ -243,6 +253,7 @@ namespace NordvikManager.Data.Contexts
         public DbSet<BattleMapModel>? BattleMaps { get; set; }
         public DbSet<CardModel>? Cards { get; set; }
         public DbSet<ActionModel>? Actions { get; set; }
+        public DbSet<ActionTemplateModel>? ActionTemplates { get; set; }
         public DbSet<AddonModel>? Addons { get; set; }
         public DbSet<TreeEntryModel>? TreeEntries { get; set; }
         public DbSet<ElementDetailModel>? ElementsDetail { get; set; }

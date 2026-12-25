@@ -1,3 +1,4 @@
+using NordvikManager.Application.ActionTemplates;
 using NordvikManager.Application.Exceptions;
 using Microsoft.Extensions.Logging;
 using NordvikManager.Application.Commands.Actions.GetActions;
@@ -312,6 +313,10 @@ namespace NordvikManager.Services.Implementations
                 if (sharedVariables != null)
                     foreach (var kv in sharedVariables)
                         variables[kv.Key] = kv.Value;
+
+                // Its settings: what the GM set holds, whatever a caller or a player's click passed.
+                foreach (var setting in ActionSettings.Variables(action.Settings))
+                    variables[setting.Key] = setting.Value;
 
                 FillHookArgs(hookArg, variables);
 

@@ -1,0 +1,95 @@
+{
+  "key": "damage_everyone",
+  "name": "Damage every token on the map",
+  "category": "combat",
+  "description": "Every token on the map you are looking at takes damage, rolled for each one: a storm, poison gas, a collapsing cave.",
+  "start": [
+    "toolbar",
+    "mapMenu",
+    "chatCommand"
+  ],
+  "command": "hazard",
+  "settings": [
+    {
+      "key": "damageDice",
+      "label": "Damage to each",
+      "type": "dice",
+      "default": "1d6"
+    },
+    {
+      "key": "hpProperty",
+      "label": "Hit points property",
+      "type": "text",
+      "default": "hp",
+      "help": "The property on cards that holds hit points. Tokens without a card use Bar 1."
+    }
+  ],
+  "content": [
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "The tokens on this map",
+        "What": "tokens",
+        "Output": "tokens"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each token",
+        "Collection": "tokens",
+        "ItemName": "target",
+        "Do": [
+          {
+            "Type": "RollDice",
+            "Data": {
+              "Label": "Damage",
+              "DiceString": "%damageDice%",
+              "OutputVariable": "damage",
+              "SimpleOutput": true
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Where its HP is",
+              "Output": "",
+              "Script": "var t = vars.target;\nreturn t.cardId ? { hpOf: t.cardId, hpName: vars.hpProperty } : { hpOf: t.id, hpName: \"bar1_value\" };"
+            }
+          },
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Its HP",
+              "Operation": "Get",
+              "ParentId": "%hpOf%",
+              "PropertyName": "%hpName%",
+              "DefaultValue": "",
+              "Output": "hp"
+            }
+          },
+          {
+            "Type": "If",
+            "Data": {
+              "Label": "Only when it has HP",
+              "Condition": "'%hp%' <> ''",
+              "Then": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Lower it",
+                    "Operation": "Change",
+                    "ParentId": "%hpOf%",
+                    "PropertyName": "%hpName%",
+                    "Amount": "-%damage%",
+                    "Min": "0"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

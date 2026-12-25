@@ -1,5 +1,6 @@
 using NordvikManager.Application.Commands.Actions.GetActions;
 using NordvikManager.Application.Commands.Actions.ResolveQuery;
+using NordvikManager.Application.Commands.ActionTemplates;
 using NordvikManager.Application.Commands.Addons.GetAddons;
 using NordvikManager.Application.Commands.Addons.GetAddonsFromRepository;
 using NordvikManager.Application.Commands.Addons.GetAddonCategories;
@@ -10,6 +11,7 @@ using NordvikManager.Application.Commands.Addons.UninstallAddon;
 using NordvikManager.Application.Commands.Card.GetAllCards;
 using NordvikManager.Application.Commands.Card.GetCard;
 using NordvikManager.Application.Commands.Game.Player.GetPlayer;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Domain.Entities.Auth;
 using NordvikManager.Models;
 using NordvikManager.Services.Implementations.ActionSteps;
@@ -97,6 +99,49 @@ namespace NordvikManager.Api.Endpoints
             }
 
             return ApiResult.Ok(dto);
+        }
+
+        // The templates a GM can make an action from: their own, the addons' and the built-in ones.
+        [ApiRoute("GET", "api/Addon/actionTemplates")]
+        public async Task<ApiResult> GetActionTemplates(User? user, Guid gameId)
+        {
+            var player = await GetPlayer(user, gameId);
+            return ApiResult.Ok(await mediator.Send(new GetActionTemplatesCommand { GameId = gameId, Player = player.Player, UserId = user?.Id }));
+        }
+
+        /// <summary>The text of a template file: one template, or a list of them.</summary>
+        public class ImportActionTemplatesRequest { public string Json { get; set; } }
+
+        /// <summary>POST addon/importActionTemplates — keep templates as the user's own, in all their games.</summary>
+        [ApiRoute("POST", "api/Addon/importActionTemplates")]
+        public async Task<ApiResult> ImportActionTemplates(User? user, Guid gameId, ImportActionTemplatesRequest body)
+        {
+            var player = await GetPlayer(user, gameId);
+            try
+            {
+                var names = await mediator.Send(new ImportActionTemplatesCommand
+                {
+                    GameId = gameId,
+                    Player = player.Player,
+                    UserId = user?.Id ?? string.Empty,
+                    Json = body?.Json ?? string.Empty,
+                });
+                return ApiResult.Ok(new { names });
+            }
+            catch (WrongArgumentsException e)
+            {
+                return ApiResult.BadRequest(new { error = e.Message });
+            }
+        }
+
+        public class DeleteActionTemplateRequest { public Guid Id { get; set; } }
+
+        /// <summary>POST addon/deleteActionTemplate — remove one of the user's own templates.</summary>
+        [ApiRoute("POST", "api/Addon/deleteActionTemplate")]
+        public async Task<ApiResult> DeleteActionTemplate(User? user, DeleteActionTemplateRequest body)
+        {
+            await mediator.Send(new DeleteActionTemplateCommand { Id = body?.Id ?? default, UserId = user?.Id ?? string.Empty });
+            return ApiResult.Ok();
         }
 
         [ApiRoute("GET", "api/Addon/StepDefinitions")]

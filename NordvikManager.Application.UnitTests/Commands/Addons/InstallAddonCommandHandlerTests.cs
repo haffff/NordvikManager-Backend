@@ -726,5 +726,46 @@ namespace NordvikManager.Application.UnitTests.Commands.Addons
 
             Mediator.Verify(m => m.Send(It.Is<AddCardCommand>(c => c.IsTemplate && (c.Dto.IsHidden ?? false) == hidden), It.IsAny<CancellationToken>()), Times.Once);
         }
+
+        private const string TemplateJson = "{\"key\":\"breath\",\"name\":\"Dragon breath\",\"category\":\"combat\",\"settings\":[{\"key\":\"damage\",\"type\":\"dice\",\"default\":\"8d6\"}],\"start\":[\"mapMenu\"],\"content\":[{\"Type\":\"RollDice\",\"Data\":{\"DiceString\":\"%damage%\"}}]}";
+
+        [Fact]
+        public async Task Handle_ActionTemplates_AreKeptWithTheAddon_AndNotRun()
+        {
+            var game = BuildGame();
+            var archive = BuildAddonZip(BasicInfoJson, ("ActionTemplates/breath.json", TemplateJson));
+
+            await Handler().Handle(ValidCommand(game, Player(), archive), CancellationToken.None);
+
+            var template = Assert.Single(Db.Addons.Include(a => a.ActionTemplates).Single().ActionTemplates!);
+            Assert.Equal(("breath", "Dragon breath", "mapMenu"), (template.Key, template.Name, template.Start));
+            Assert.Null(template.UserId);
+            Assert.Empty(Db.Actions);
+        }
+
+        [Fact]
+        public async Task Handle_WrongActionTemplate_SaysWhichFile()
+        {
+            var game = BuildGame();
+            var twice = BuildAddonZip(BasicInfoJson, ("ActionTemplates/a.json", TemplateJson), ("ActionTemplates/b.json", TemplateJson));
+            var wrong = BuildAddonZip(BasicInfoJson, ("ActionTemplates/bad.json", "{\"key\":\"bad\",\"name\":\"Bad\"}"));
+
+            var e = await Assert.ThrowsAsync<WrongArgumentsException>(() => Handler().Handle(ValidCommand(game, Player(), twice), CancellationToken.None));
+            Assert.Contains("ActionTemplates/b.json: another template", e.Message);
+            e = await Assert.ThrowsAsync<WrongArgumentsException>(() => Handler().Handle(ValidCommand(game, Player(), wrong), CancellationToken.None));
+            Assert.Contains("ActionTemplates/bad.json: 'Bad'", e.Message);
+        }
+
+        // An addon's own action may have settings, written as a list; it never counts as a copy of a template.
+        [Fact]
+        public async Task Handle_ActionWithSettings_GetsThemAsText()
+        {
+            var game = BuildGame();
+            var archive = BuildAddonZip(BasicInfoJson, ("actions/greet.json", "{\"name\":\"Greet\",\"source\":\"addon:x/y\",\"settings\":[{\"key\":\"words\"}],\"content\":[]}"));
+
+            await Handler().Handle(ValidCommand(game, Player(), archive), CancellationToken.None);
+
+            Mediator.Verify(m => m.Send(It.Is<AddActionCommand>(c => c.Action.Settings == "[{\"key\":\"words\"}]" && c.Action.Content == "[]" && c.Action.Source == null), It.IsAny<CancellationToken>()), Times.Once);
+        }
     }
 }

@@ -1,0 +1,89 @@
+{
+  "key": "mark_targets",
+  "name": "Mark picked targets",
+  "category": "combat",
+  "description": "The player picks tokens on the map and each gets a property, for example 'blessed'. The chat says who.",
+  "forPlayers": true,
+  "start": [
+    "toolbar",
+    "mapMenu",
+    "chatCommand"
+  ],
+  "command": "bless",
+  "settings": [
+    {
+      "key": "title",
+      "label": "What it is called",
+      "type": "text",
+      "default": "Bless"
+    },
+    {
+      "key": "maxTargets",
+      "label": "How many targets at most",
+      "type": "number",
+      "default": "3",
+      "min": 1,
+      "max": 50
+    },
+    {
+      "key": "markName",
+      "label": "Property to set",
+      "type": "text",
+      "default": "blessed"
+    },
+    {
+      "key": "markValue",
+      "label": "Its value",
+      "type": "text",
+      "default": "true"
+    }
+  ],
+  "content": [
+    {
+      "Type": "RequestTargets",
+      "Data": {
+        "Label": "Who it is for",
+        "Max": "%maxTargets%",
+        "Message": "%title%: pick up to %maxTargets%",
+        "Output": "targets"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each target",
+        "Collection": "targets",
+        "ItemName": "target",
+        "Do": [
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Mark it",
+              "Operation": "Set",
+              "ParentId": "%target.id%",
+              "PropertyName": "%markName%",
+              "PropertyValue": "%markValue%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Their names",
+        "Output": "",
+        "Script": "return { names: vars.targets.map(function (t) { return t.name; }).join(\", \") };"
+      }
+    },
+    {
+      "Type": "SendChat",
+      "Data": {
+        "Label": "Announce",
+        "Template": "Text",
+        "Title": "%title%",
+        "Message": "%playerName%: %title% on %names%"
+      }
+    }
+  ]
+}

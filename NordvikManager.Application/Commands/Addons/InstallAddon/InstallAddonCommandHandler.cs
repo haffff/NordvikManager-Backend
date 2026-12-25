@@ -1,4 +1,5 @@
-﻿using NordvikManager.Application.Exceptions;
+﻿using NordvikManager.Application.ActionTemplates;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Commands.Actions;
 using NordvikManager.Application.Commands.Card;
@@ -150,6 +151,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             // Reset navigation collections so EF doesn't try to re-attach stale entries
             addon.Id = default;
             addon.Actions = new List<ActionModel>();
+            addon.ActionTemplates = new List<ActionTemplateModel>();
             addon.Resources = new List<ResourceModel>();
             addon.Templates = new List<CardModel>();
             addon.Views = new List<CardModel>();
@@ -161,6 +163,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
                 + GetByFolder(archive, "scripts/").Count()
                 + GetByFolder(archive, "resources/").Count()
                 + GetByFolder(archive, "actions/").Count()
+                + GetByFolder(archive, "actiontemplates/").Count()
                 + GetByFolder(archive, "templates/").Count()
                 + GetByFolder(archive, "views/").Count();
             var current = 0;
@@ -195,6 +198,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             await AddScripts(request, archive, addon, addonFolderId, game, ReportProgress);
             await AddResources(request, archive, addon, addonFolderId, game, ReportProgress);
             await AddActions(request, archive, addon, game, ReportProgress);
+            AddActionTemplates(archive, addon, ReportProgress);
             await AddTemplates(request, archive, addon, game, ReportProgress);
             await AddViews(request, archive, addon, game, ReportProgress);
             gameEventLogger.Info("AddonInstall", $"[trace] content added ({watch.ElapsedMilliseconds} ms), saving…");
@@ -376,6 +380,7 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
                 var dto = DeserializeAction(ReadToBytes(action), action.FullName);
 
                 dto.Prefix = addon.Key;
+                dto.Source = null; // the addon's own, not a copy of a template
                 // ActionDto.IsEnabled has no explicit default, so it deserializes to false
                 // unless the addon's JSON happens to say "isEnabled": true (which authors
                 // have no reason to write — an addon's own actions are meant to work
@@ -413,6 +418,27 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
 
                 gameEventLogger.Info("AddonInstall", $"Added action '{dto.Name}' (Key: {addon.Key + "_" + dto.Name}) to addon '{addon.Name}'.");
                 reportProgress("actions", $"Added action '{dto.Name}'");
+            }
+        }
+
+        /// <summary>Templates GMs make their own actions from: kept with the addon, not run.</summary>
+        private void AddActionTemplates(ZipArchive archive, AddonModel addon, Action<string, string?> reportProgress)
+        {
+            foreach (var entry in GetByFolder(archive, "actiontemplates/"))
+            {
+                ActionTemplateModel template;
+                try
+                {
+                    template = ActionTemplateFile.Parse(System.Text.Encoding.UTF8.GetString(ReadToBytes(entry)));
+                    if (addon.ActionTemplates!.Any(t => t.Key == template.Key))
+                        throw WrongArgumentsException.Because($"another template of the addon has the key '{template.Key}'.");
+                }
+                catch (WrongArgumentsException e)
+                {
+                    throw WrongArgumentsException.Because($"{entry.FullName}: {e.Message}");
+                }
+                addon.ActionTemplates!.Add(template);
+                reportProgress("action templates", $"Added action template '{template.Name}'");
             }
         }
 
@@ -658,22 +684,15 @@ namespace NordvikManager.Application.Commands.Addons.InstallAddon
             var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             using var doc = JsonDocument.Parse(bytes);
 
-            // Fast path: content is already a string (or absent) — deserialize directly.
-            if (!doc.RootElement.TryGetProperty("content", out var contentEl)
-                || contentEl.ValueKind == JsonValueKind.String)
-            {
-                return JsonSerializer.Deserialize<ActionDto>(bytes, options)
-                    ?? throw new InvalidOperationException($"Failed to deserialize action '{fileName}'.");
-            }
-
-            // content is a JSON array — rewrite it as a serialized string so it fits
-            // the ActionDto.Content field (which the database stores as a JSON string).
+            // content and settings given as JSON arrays are rewritten as serialized strings to
+            // fit the ActionDto fields (which the database stores as JSON strings).
             using var ms = new MemoryStream();
             using var writer = new Utf8JsonWriter(ms);
             writer.WriteStartObject();
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
-                if (prop.Name.Equals("content", StringComparison.OrdinalIgnoreCase))
+                if (prop.Value.ValueKind == JsonValueKind.Array
+                    && (prop.Name.Equals("content", StringComparison.OrdinalIgnoreCase) || prop.Name.Equals("settings", StringComparison.OrdinalIgnoreCase)))
                     writer.WriteString(prop.Name, prop.Value.GetRawText());
                 else
                     prop.WriteTo(writer);
