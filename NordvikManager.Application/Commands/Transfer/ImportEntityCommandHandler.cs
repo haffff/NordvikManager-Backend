@@ -610,6 +610,7 @@ namespace NordvikManager.Application.Commands.Transfer
                     Name = file.Name,
                     Data = data,
                     MimeType = file.MimeType,
+                    Credits = file.Credits,
                 }, cancellationToken);
                 return response == CommandResponse.Ok ? id : null;
             }

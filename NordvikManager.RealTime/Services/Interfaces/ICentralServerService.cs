@@ -204,6 +204,14 @@ namespace NordvikManager.Services.Interfaces
         Task<List<CentralProfile>?> GetPublicProfilesAsync(IReadOnlyCollection<string> userIds) => Task.FromResult<List<CentralProfile>?>(null);
         /// <summary>Most ids Central answers in one api/user/profiles request.</summary>
         const int MaxProfilesPerRequest = 100;
+        /// <summary>A page of the images shared on Central.</summary>
+        /// <exception cref="CentralContentException">Central refuses or can't be reached, as for the next three.</exception>
+        Task<CentralContentPage> GetContentPageAsync(string centralToken, CentralContentQuery query);
+        Task<CentralContentItem> GetContentItemAsync(string centralToken, Guid id);
+        /// <summary>A shared image's small preview (WebP).</summary>
+        Task<byte[]> GetContentThumbnailAsync(string centralToken, Guid id);
+        /// <summary>A shared image's file, at most <paramref name="maxBytes"/> of it: more is an error.</summary>
+        Task<byte[]> GetContentFileAsync(string centralToken, Guid id, long maxBytes);
         Task<object?> GetInvitesAsync(string centralToken, int page);
         Task<string?> GenerateInviteAsync(string centralToken, int hours);
         Task<bool> DeleteInviteAsync(string centralToken, string key);

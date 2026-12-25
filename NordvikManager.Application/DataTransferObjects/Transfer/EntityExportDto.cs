@@ -42,6 +42,8 @@ namespace NordvikManager.Application.DataTransferObjects.Transfer
         public string? MimeType { get; set; }
         /// <summary>The file itself, base64; only when the export was asked to include files.</summary>
         public string? Data { get; set; }
+        /// <summary>Who made it and under which licence, when that's known.</summary>
+        public Game.ResourceCredits? Credits { get; set; }
     }
 
     public class ExportedPermissionDto

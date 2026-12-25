@@ -182,13 +182,13 @@ namespace NordvikManager.Application.Commands.Transfer
             var keys = refs.Keys.ToList();
             var resources = await dbContext.Resources
                 .Where(r => r.GameId == request.GameId && (ids.Contains(r.Id) || (r.Key != null && keys.Contains(r.Key))))
-                .Select(r => new { r.Id, r.Key, r.Name, r.MimeType })
+                .WithoutFileData()
                 .ToListAsync(cancellationToken);
 
             var exported = new List<ExportedResourceDto>();
             foreach (var resource in resources)
             {
-                var file = new ExportedResourceDto { Id = resource.Id, Key = resource.Key, Name = resource.Name, MimeType = resource.MimeType.GetDescriptionValue() };
+                var file = new ExportedResourceDto { Id = resource.Id, Key = resource.Key, Name = resource.Name, MimeType = resource.MimeType.GetDescriptionValue(), Credits = ResourceCredits.Of(resource) };
                 if (request.IncludeFiles)
                 {
                     // Through the storage-aware read: a managed or linked file's bytes aren't in the row.

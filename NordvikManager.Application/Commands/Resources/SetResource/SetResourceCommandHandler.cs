@@ -47,7 +47,10 @@ namespace NordvikManager.Application.Commands.Resources.SetResource
                     existing.Path = await storage.SaveAsync(existing.GameId, existing.Id, request.Data, null);
                 else
                     existing.Data = request.Data;
-                existing.ContentHash = ResourceVersions.HashOf(request.Data);
+                var hash = ResourceVersions.HashOf(request.Data);
+                if (existing.ContentHash != hash)
+                    ResourceCredits.Set(existing, null); // another file: not theirs any more
+                existing.ContentHash = hash;
 
                 if (mimeType != MimeType.None)
                     existing.MimeType = mimeType;

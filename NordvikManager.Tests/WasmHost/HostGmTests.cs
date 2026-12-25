@@ -144,6 +144,35 @@ namespace NordvikManager.Tests.WasmHost
             Assert.Equal("refresh-2", tokens.RefreshToken);
         }
 
+        // The content window works in a game hosted in the tab: found with the GM's own login,
+        // and saved as a material of that game.
+        [Fact]
+        public async Task SharedContent_IsListedAndAdded_WithTheHeldToken()
+        {
+            var file = new byte[] { 1, 2, 3 };
+            var id = Guid.NewGuid();
+            var item = new { id, title = "Old mill", format = "png", size = file.Length, licence = "cc0", sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)).ToLowerInvariant() };
+            _central.Handle = r => r.RequestUri!.AbsolutePath switch
+            {
+                "/api/content" => Json(new { data = new[] { item }, page = 1, total = 1 }),
+                var path when path == $"/api/content/{id}" => Json(item),
+                var path when path == $"/api/content/{id}/file" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) },
+                _ => Central(r),
+            };
+            await _host.LoginAsync("gm", "pw");
+            await _host.CallAsync("POST", "api/GameList/AddGame", JObject.FromObject(new { name = "Tab game", passwordRequired = false }));
+            var gameId = (string)(await _host.CallAsync("GET", "api/GameList/GetGames")).Body![0]!["id"]!;
+
+            var game = new Dictionary<string, string> { ["gameId"] = gameId };
+
+            var (status, added) = await _host.CallAsync("POST", "api/Content/Add", JObject.FromObject(new { id }), game);
+            var (_, page) = await _host.CallAsync("GET", "api/Content/List", query: game);
+
+            Assert.True(status == 200, $"{status} {added}");
+            Assert.Equal((string?)added!["id"], (string?)page!["data"]![0]!["materialId"]);
+            Assert.Contains(_central.Requests, r => r.Path == $"/api/content/{id}/file" && r.Authorization == "Bearer " + AccessToken(1));
+        }
+
         // With the host GM logged in, a player's tunnelled request still has no Central token:
         // it must not be refreshed into the GM's.
         [Fact]

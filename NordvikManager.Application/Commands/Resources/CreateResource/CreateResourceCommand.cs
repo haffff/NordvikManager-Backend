@@ -29,5 +29,7 @@ namespace NordvikManager.Application.Commands.Resources.CreateResource
         [System.Text.Json.Serialization.JsonIgnore] public bool SkipQuota { get; set; }
         /// <summary>The content's hash, when SourceFile is set.</summary>
         [System.Text.Json.Serialization.JsonIgnore] public string? ContentHash { get; set; }
+        /// <summary>Who made it, for a file from Central's shared content or an import that had them.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public ResourceCredits? Credits { get; set; }
     }
 }

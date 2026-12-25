@@ -21,6 +21,11 @@ namespace NordvikManager.Application.DataTransferObjects.Game
 
         /// <summary>For audio: how loud this file plays, 0..1. Null = full (on update: unchanged).</summary>
         public double? Volume { get; set; }
+        /// <summary>Credits of a material added from Central's shared content; null for others. Not changed by an update.</summary>
+        public string? Author { get; set; }
+        public string? Licence { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? CentralContentId { get; set; }
         public Guid PlayerId { get; set; }
         public string? PlayerName { get; set; }
     }

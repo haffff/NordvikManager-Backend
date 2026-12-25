@@ -83,6 +83,19 @@ namespace NordvikManager.Application.UnitTests.Commands.Transfer
         }
 
         [Fact]
+        public async Task Import_WithTheFilesIncluded_KeepsTheirCredits()
+        {
+            var rain = Db.Resources.Single(x => x.Id == rainId);
+            (rain.Author, rain.Licence, rain.SourceUrl, rain.CentralContentId) = ("Ann", "cc-by-4.0", "https://example.com/rain", "item-1");
+            Db.SaveChanges();
+
+            var result = await Mediator.Send(new ImportEntityCommand { GameId = OtherGameId, Player = OtherGm, Export = (await Export(includeFiles: true))! });
+
+            var copy = Board(result.Id).Resources.Single(x => x.Name == "rain.ogg");
+            Assert.Equal(("Ann", "cc-by-4.0", "https://example.com/rain", "item-1"), (copy.Author, copy.Licence, copy.SourceUrl, copy.CentralContentId));
+        }
+
+        [Fact]
         public async Task Import_IntoAFolder()
         {
             var (_, folders) = await Mediator.Send(new NordvikManager.Application.Commands.TreeEntry.EnsureFolderPath.EnsureFolderPathCommand

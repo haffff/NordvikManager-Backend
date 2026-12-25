@@ -1,4 +1,5 @@
-﻿using NordvikManager.Application.Services;
+using NordvikManager.Application.DataTransferObjects.Game;
+using NordvikManager.Application.Services;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Exceptions;
 using NordvikManager.Application.Extension;
@@ -73,7 +74,10 @@ namespace NordvikManager.Application.Commands.Resources.UpdateResourceData
                 resource.Path = await storage.SaveAsync(resource.GameId, resource.Id, data, null);
             else
                 resource.Data = data;
-            resource.ContentHash = ResourceVersions.HashOf(data);
+            var hash = ResourceVersions.HashOf(data);
+            if (resource.ContentHash != hash)
+                ResourceCredits.Set(resource, null); // another file: not theirs any more
+            resource.ContentHash = hash;
 
             if (!string.IsNullOrWhiteSpace(request.MimeType))
                 // Matches SetResourceCommandHandler/CreateResourceCommandHandler's
