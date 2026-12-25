@@ -56,6 +56,23 @@ namespace NordvikManager.Tests.Services
             Assert.Equal(("Mill", "Ann", "ab", 30), (item.Title, item.Owner!.Name, item.Sha256, page.Total));
         }
 
+        // As Central sends them: a pack has no picture size, a linked picture says where it is.
+        [Fact]
+        public async Task GetContentPage_ReadsPacksAndLinks()
+        {
+            Answers(HttpStatusCode.OK, """
+                {"data":[
+                  {"id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","type":"property_pack","format":"json","size":90,"width":null,"height":null,"template":"dnd5e_character","entries":2,"link":null,"owner":null},
+                  {"id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fe","type":"map","format":"png","size":90,"width":800,"height":600,"template":null,"entries":null,
+                   "link":{"url":"https://example.com/a.png","state":"ok","checkedAt":"2026-12-25T10:00:00Z"}}],"page":1,"total":2,"pageSize":24}
+                """);
+
+            var items = (await List()).Data;
+
+            Assert.Equal((null, "dnd5e_character", 2), (items[0].Width, items[0].Template, items[0].Entries));
+            Assert.Equal((800, "https://example.com/a.png", "ok"), (items[1].Width, items[1].Link!.Url, items[1].Link!.State));
+        }
+
         [Theory]
         // An older Central, or one that answers unknown addresses with a page.
         [InlineData(HttpStatusCode.NotFound, "{\"error\":\"Not found\"}", 404, "unsupported")]

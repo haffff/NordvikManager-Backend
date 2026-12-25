@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Controllers
 {
-    /// <summary>Images shared on Central. The logic is in <see cref="ContentEndpoints"/>, shared with hosts without ASP.NET Core.</summary>
+    /// <summary>Images and property packs shared on Central. The logic is in <see cref="ContentEndpoints"/>, shared with hosts without ASP.NET Core.</summary>
     [Route("api/[controller]")]
     [ApiController]
     public class ContentController : Controller
@@ -38,6 +38,24 @@ namespace NordvikManager.Controllers
         {
             var context = HttpContext.ToApiContext();
             return HttpContext.Respond(context, await endpoints.Thumbnail(context, gameId, id));
+        }
+
+        [HttpGet]
+        [Authorize]
+        [Route("Pack")]
+        public async Task<IActionResult> Pack([FromQuery] Guid gameId, [FromQuery] Guid id)
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.Pack(context, gameId, id));
+        }
+
+        [HttpPost]
+        [Authorize]
+        [Route("MakePack")]
+        public async Task<IActionResult> MakePack([FromQuery] Guid gameId, [FromBody] MakePackRequest request)
+        {
+            var context = HttpContext.ToApiContext();
+            return HttpContext.Respond(context, await endpoints.MakePack(context, gameId, request));
         }
 
         [HttpPost]

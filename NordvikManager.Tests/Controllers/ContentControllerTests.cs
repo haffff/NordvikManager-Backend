@@ -1,12 +1,16 @@
+using NordvikManager.Application.Commands.Security.GetEffectivePermissions;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Newtonsoft.Json.Linq;
+using NordvikManager.Application.Commands.Card.PropertyPacks;
 using NordvikManager.Application.Commands.Game.Player.GetPlayer;
 using NordvikManager.Application.Commands.Resources.CreateResource;
+using NordvikManager.Application.Commands.Resources.FetchLinkedFile;
 using NordvikManager.Application.Commands.Resources.FindContentResources;
 using NordvikManager.Application.Commands.Security.CheckPermissions;
+using NordvikManager.Application.DataTransferObjects;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
 using NordvikManager.Controllers;
@@ -21,6 +25,7 @@ using NordvikManager.WebSockets.Core;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -190,12 +195,130 @@ namespace NordvikManager.Tests.Controllers
             await Assert.ThrowsAsync<UploadLimitException>(() => Add()); // 413, by ApiExceptions
         }
 
-        public static TheoryData<string> Actions() => new("List", "Thumbnail", "Add");
+        // ── files that stay on their owner's host ──
+
+        private void Linked(byte[]? arrives)
+        {
+            _item.Link = new CentralContentLink { Url = "https://example.com/mill.webp" };
+            _mediator.Setup(m => m.Send(It.Is<FetchLinkedFileCommand>(c => c.Url == _item.Link.Url), It.IsAny<CancellationToken>())).ReturnsAsync(arrives);
+        }
+
+        [Fact]
+        public async Task Add_TakesALinkedFileFromItsHost_NotThroughCentral()
+        {
+            Linked(File);
+
+            Assert.Equal(200, Read(await Add()).Status);
+
+            Assert.Equal(File, _created!.Data);
+            _central.Verify(c => c.GetContentFileAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<long>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(null)] // not reachable from here
+        [InlineData(new byte[] { 9, 9, 9, 9 })] // another file
+        public async Task Add_AsksCentral_WhenTheHostDoesNotGiveTheFile(byte[]? arrives)
+        {
+            Linked(arrives);
+
+            await Add();
+
+            Assert.Equal(File, _created!.Data);
+        }
+
+        [Fact]
+        public async Task Add_NeverTakesASwappedFile()
+        {
+            Linked(new byte[] { 9, 9, 9, 9 });
+            _central.Setup(c => c.GetContentFileAsync(It.IsAny<string>(), _item.Id, It.IsAny<long>()))
+                .ThrowsAsync(new CentralContentException(410, "Not the one that was shared.", "link_changed"));
+
+            AssertRefused(await Add(), 410, "link_changed");
+        }
+
+        // ── property packs ──
+
+        private const string Json = "{\"format\":\"nordvik-property-pack\",\"version\":1,\"template\":\"dnd5e_character\",\"entries\":[{\"name\":\"Goblin\",\"properties\":{\"HP\":\"7\"}}]}";
+
+        private void SharedPack(string json = Json)
+        {
+            var file = Encoding.UTF8.GetBytes(json);
+            (_item.Type, _item.Format, _item.Size, _item.Sha256, _item.Title) = ("property_pack", "json", file.Length, Convert.ToHexString(SHA256.HashData(file)), "Goblins");
+            _central.Setup(c => c.GetContentFileAsync(It.IsAny<string>(), _item.Id, It.IsAny<long>())).ReturnsAsync(file);
+        }
+
+        [Fact]
+        public async Task Add_MakesCardsOfAPack_AndTellsWhoIsConnected()
+        {
+            SharedPack();
+            var card = Guid.NewGuid();
+            _mediator.Setup(m => m.Send(It.Is<AddPropertyPackCommand>(c => c.GameId == _gameId && c.Player == _player && c.FolderName == "Goblins" && c.Pack.Entries[0].Properties["HP"] == "7"), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AddPropertyPackResult(new[] { new CardDto { Id = card, Name = "Goblin" } }, "Goblins", new List<TreeEntryDto>()));
+            // Only who may read the card hears of it.
+            _mediator.Setup(m => m.Send(It.Is<GetEffectivePermissionsCommand>(c => c.EntityId == card), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<Guid, Permission> { [_player.Id!.Value] = Permission.All });
+            var lobby = TestLobby.Create(mediator: _mediator.Object);
+            var sent = new List<WebSocketCommand>();
+            var connection = new Mock<IPlayerConnection>();
+            connection.Setup(c => c.SendMessageToPlayer(It.IsAny<object>())).Callback<object>(m => { if (m is WebSocketCommand c) sent.Add(c); }).ReturnsAsync(true);
+            lobby.ConnectedPlayers[_player] = new List<IPlayerConnection> { connection.Object };
+            _lobbies.Setup(l => l.GetLobby(_gameId)).Returns(lobby);
+
+            var (status, body) = Read(await Add());
+
+            Assert.Equal((200, 1, "Goblins"), (status, (int)body["cards"]!, (string?)body["folder"]));
+            Assert.Null(_created);
+            Assert.Equal(card.ToString(), (string?)Assert.Single(sent, c => c.Command == "card_add").Data["id"]);
+            Assert.Contains(sent, c => c.Command == "tree_add");
+        }
+
+        [Fact]
+        public async Task APack_WithAnythingElseInIt_IsRefused()
+        {
+            SharedPack(Json.Replace("\"version\"", "\"mainResource\":\"x\",\"version\""));
+
+            var (status, body) = Read(await Add());
+
+            Assert.Equal(400, status);
+            Assert.Contains("mainResource", (string?)body["error"]);
+            _mediator.Verify(m => m.Send(It.IsAny<AddPropertyPackCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Pack_ShowsWhatIsInIt_AndTheGamesTemplate()
+        {
+            SharedPack();
+            _mediator.Setup(m => m.Send(It.Is<FindTemplateNameCommand>(c => c.Key == "dnd5e_character"), It.IsAny<CancellationToken>())).ReturnsAsync("Character");
+
+            var (_, body) = Read(await Call("Pack"));
+
+            Assert.Equal(("dnd5e_character", "Character"), ((string?)body["template"], (string?)body["templateName"]));
+            Assert.Equal(("Goblin", "HP", "7"), ((string?)body["entries"]![0]!["name"], (string?)body["entries"]![0]!["properties"]![0]!["name"], (string?)body["entries"]![0]!["properties"]![0]!["value"]));
+        }
+
+        [Fact]
+        public async Task MakePack_NeedsNoCentralLogin_ButTheGm()
+        {
+            var card = Guid.NewGuid();
+            _mediator.Setup(m => m.Send(It.Is<MakePropertyPackCommand>(c => c.CardIds.Count == 1 && c.CardIds[0] == card), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MakePropertyPackResult(PropertyPack.Read(Encoding.UTF8.GetBytes(Json)), "Character", new[] { "portrait" }));
+            var request = new MakePackRequest { CardIds = { card } };
+
+            var (_, body) = Read(await Controller(centralLogin: false).MakePack(_gameId, request));
+            Assert.Equal((1, "Character", "portrait"), ((int)body["cards"]!, (string?)body["template"], (string?)body["leftOut"]![0]));
+            Assert.Equal("Goblin", PropertyPack.Read(Encoding.UTF8.GetBytes((string)body["json"]!)).Entries[0].Name);
+
+            _player.IsOwner = false;
+            AssertRefused(await Controller().MakePack(_gameId, request), 403, "not_gm");
+        }
+
+        public static TheoryData<string> Actions() => new("List", "Thumbnail", "Pack", "Add");
 
         private Task<IActionResult> Call(string action, bool centralLogin = true) => action switch
         {
             "List" => Controller(centralLogin).List(_gameId),
             "Thumbnail" => Controller(centralLogin).Thumbnail(_gameId, _item.Id),
+            "Pack" => Controller(centralLogin).Pack(_gameId, _item.Id),
             _ => Add(centralLogin),
         };
 

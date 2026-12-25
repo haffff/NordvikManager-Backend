@@ -102,9 +102,11 @@ public class GameModel : INamedEntity
 
 ## Shared content (Central's content browser)
 
-`api/Content` (`ContentEndpoints`; List, Thumbnail, Add) shows whoever runs the game (owner or co-GM) the images shared on Central and adds one as a material. The plan is Central's `plans/content-browser.md`.
+`api/Content` (`ContentEndpoints`; List, Thumbnail, Pack, Add, MakePack) shows whoever runs the game (owner or co-GM) the images and property packs shared on Central, and adds one as a material or as cards. The plan is Central's `plans/content-browser.md`.
 - Central is asked with the caller's own Central login (their cookies; the held tokens in the browser host), so a co-GM connected over the data channel gets `central_login`. Refusals are `{ error, code }`: `not_gm`, `central_login`, `not_trusted` (Central's), `unsupported` (a Central without the feature), `unreachable`, `changed`, `too_big`, `unknown_format`. A refused Central login is never passed on as 401, which would mean the login here.
 - Add makes a copy, within the game's upload limits, only when its size and SHA-256 are those of the item. An item already in the game (`ResourceModel.CentralContentId`) isn't added again.
+- An image that stays on its owner's host (`Link`) is downloaded from there (`FetchLinkedFileCommand`, held to the rules for actions' requests, https only). When that fails or gives another file, Central is asked for it, which fetches and compares it too and notes what's wrong.
+- **Property packs** (`Commands/Card/PropertyPacks/`): names and text values for one template, found in the game by its key. `PropertyPack.Read` refuses anything else in the file, as Central's `propertyPack.js` does: change both. `AddPropertyPackCommand` makes all cards or none, in one save (`AddCardCommand` loads the whole tree for each card), private to the GMs. `MakePropertyPackCommand` leaves out what equals the template, protected values, and ids of this game's files, cards and players. MakePack needs no Central login.
 - `Author`, `Licence`, `SourceUrl` and `CentralContentId` on `ResourceModel` are the file's credits (`ResourceCredits`). They go into exports with the file and come back on import; writing other bytes over the material clears them.
 
 ## Permissions
