@@ -27,7 +27,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Show View";
         public string Value => "ShowView";
         public IReadOnlyList<string> Keywords => new[] { "open", "window", "view", "panel", "dialog" };
-        public string Category => "Client";
+        public string Category => StepCategories.Screen;
         public string Description => "Shows a view (hidden UI panel/card) to a specific player or broadcasts it to all players.";
         public string? Summary => "Show view {ViewKey}[ to {Player}]";
         public Type DataType => typeof(ShowViewStepData);

@@ -24,7 +24,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Folder";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "folder", "organise", "organize", "sort into", "file", "move to folder", "rename folder", "tree" };
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string Description => "Makes, renames, moves or deletes a folder of a panel (Cards, Templates, Materials, Maps, Playlists...), " +
             "or files cards, materials, maps... into one, as dragging in the panel does. It runs as the game itself.";
         public string? Summary => "{Operation} {Panel} folder[ {Path}][ {Ids}][ into {Folder}][ → {Name}][ into {MoveTo}][ → {Output}]";

@@ -22,7 +22,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Show Marker";
         public string Value => "ShowMarker";
         public IReadOnlyList<string> Keywords => new[] { "marker", "area", "circle", "template", "highlight", "show on map", "effect" };
-        public string Category => "Map";
+        public string Category => StepCategories.Map;
         public string Description => "Shows a circle, rectangle, line, cone or text on the map to everyone for a while (e.g. where a Fireball goes off). " +
             "It is never saved.";
         public string? Summary => "Show a {Shape}[ of {Radius}] at {At}[ toward {Toward}][ → {Output}]";

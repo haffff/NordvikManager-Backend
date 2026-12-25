@@ -22,7 +22,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public IReadOnlyList<string> Keywords => new[] { "new card", "copy", "character", "monster", "item", "template", "remove card", "delete card" };
         public string Description => "Creates a card from a template, storing the new card's id in a variable, or deletes a card and its properties. " +
             "It runs as the game itself: put Require Permission before a Delete players can start.";
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string? Summary => "{Operation} card[ {Name}][ from {TemplateId}][ {CardId}][ → {Output}]";
         public Type DataType => typeof(CardStepData);
 

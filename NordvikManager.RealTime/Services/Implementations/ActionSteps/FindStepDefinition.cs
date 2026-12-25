@@ -18,7 +18,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Value => "Find";
         public IReadOnlyList<string> Keywords => new[] { "tokens", "creatures", "monsters", "targets", "cards", "characters", "maps", "players", "search", "get", "list", "near", "in range",
             "playlists", "music", "now playing", "active playlists", "soundboards", "materials", "resources", "files", "images", "sounds" };
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string Description => "Finds the game's tokens, cards, maps, players, playlists, materials… and stores them as a list (or the first one). " +
             "Tokens are looked for on the map the player is looking at unless you say otherwise.";
         public string? Summary => "Find {What}[ named {Name}][ with \"{NameContains}\" in the name][ ({State})][ ({Type})][ with {Property}][ in a {Shape}][ near {Near}][ → {Output}]";

@@ -12,7 +12,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Get Connected Players";
         public string Value => "GetConnectedPlayers";
         public IReadOnlyList<string> Keywords => new[] { "players", "online", "who is here" };
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string Description => "Stores the list of players connected right now (each with Id and Name) in a variable, e.g. to loop over them with For Each.";
         public string? Summary => "Connected players[ → {Value}]";
         public Type DataType => typeof(GetConnectedPlayersStepData);

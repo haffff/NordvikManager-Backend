@@ -209,7 +209,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public void Definition_Metadata_AndShowIf()
         {
             Assert.Equal("RequestUserInput", _def.Value);
-            Assert.Equal("Control Flow", _def.Category);
+            Assert.Equal("Ask a player", _def.Category);
             Assert.Equal(typeof(RequestUserInputStepData), _def.DataType);
 
             var showIf = typeof(RequestUserInputStepData).GetProperty("DefaultInput")!

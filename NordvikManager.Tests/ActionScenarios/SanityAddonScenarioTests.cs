@@ -931,6 +931,115 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.DoesNotContain(lobby.EventLog.GetEntries(), e => (e.Message ?? "").Contains("etapi-secret"));
         }
 
+        // The Property step's Change: damage and healing without a script.
+        private static JObject Change(Guid owner, string amount, string? min = null, string? max = null, string? start = null, string property = "hp") =>
+            new() { ["Type"] = "Property", ["Data"] = new JObject { ["Operation"] = "Change", ["ParentId"] = owner.ToString(), ["PropertyName"] = property,
+                ["Amount"] = amount, ["Min"] = min, ["Max"] = max, ["DefaultValue"] = start, ["Output"] = "now" } };
+
+        private static JObject SetTo(Guid owner, string lines) =>
+            new() { ["Type"] = "Property", ["Data"] = new JObject { ["Operation"] = "SetMany", ["ParentId"] = owner.ToString(), ["Properties"] = lines } };
+
+        [Fact]
+        public async Task Change_DamagesAndHeals_WithinItsLimits()
+        {
+            await RunSteps(SetTo(goblinCard, "hp=7\nhp_max=10"), Change(goblinCard, "-3", min: "0"));
+            NoErrors();
+            Assert.Equal("4", PropertyValue(goblinCard, "hp"));
+
+            await RunSteps(Change(goblinCard, "20", max: "hp_max"), SetTo(goblinCard, "after=%now%"));
+            NoErrors();
+            Assert.Equal("10", PropertyValue(goblinCard, "hp"));
+            Assert.Equal("10", PropertyValue(goblinCard, "after"));
+
+            await RunSteps(Change(goblinCard, "-99", min: "0"));
+            Assert.Equal("0", PropertyValue(goblinCard, "hp"));
+        }
+
+        // Each step sees what the one before it wrote, not the value the action first read.
+        [Fact]
+        public async Task Change_TwiceInOneAction_AddsUp()
+        {
+            await RunSteps(SetTo(goblinCard, "hp=10"), Change(goblinCard, "-3"), Change(goblinCard, "-3"));
+
+            NoErrors();
+            Assert.Equal("4", PropertyValue(goblinCard, "hp"));
+        }
+
+        // The editor's damage templates (FrontEnd actionTemplates.js, damageTarget): lower HP only where there is some.
+        [Theory]
+        [InlineData("7", "3")]
+        [InlineData("2", "0")]
+        [InlineData("", "")]
+        [InlineData(null, null)]
+        public async Task DamageTemplate_LowersHp_AndSkipsWhoHasNone(string? before, string? after)
+        {
+            var name = before == null ? "no_such_hp" : "some_hp";
+            if (before != null)
+                await RunSteps(SetTo(goblinCard, $"{name}={before}"));
+
+            await RunSteps(
+                new JObject { ["Type"] = "RunScript", ["Data"] = new JObject { ["Output"] = "", ["Script"] = $"return {{ hpOf: '{goblinCard}', hpName: '{name}', damage: 4 }};" } },
+                new JObject { ["Type"] = "Property", ["Data"] = new JObject { ["Operation"] = "Get", ["ParentId"] = "%hpOf%", ["PropertyName"] = "%hpName%", ["DefaultValue"] = "", ["Output"] = "hp" } },
+                new JObject { ["Type"] = "If", ["Data"] = new JObject { ["Condition"] = "'%hp%' <> ''", ["Then"] = new JArray(
+                    new JObject { ["Type"] = "Property", ["Data"] = new JObject { ["Operation"] = "Change", ["ParentId"] = "%hpOf%", ["PropertyName"] = "%hpName%", ["Amount"] = "-%damage%", ["Min"] = "0" } }) } });
+
+            NoErrors();
+            Assert.Equal(after, PropertyValue(goblinCard, name));
+        }
+
+        // Two actions at once (two players hit the same goblin): both count.
+        [Fact]
+        public async Task Change_AtTheSameTime_LosesNothing()
+        {
+            await RunSteps(SetTo(goblinCard, "hp=100"));
+
+            await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => RunSteps(Change(goblinCard, "-3")))));
+
+            NoErrors();
+            Assert.Equal("70", PropertyValue(goblinCard, "hp"));
+        }
+
+        [Fact]
+        public async Task Change_StartsFromDefaultValue_OrRefusesAMissingProperty()
+        {
+            await RunSteps(Change(goblinCard, "1", start: "0", property: "kills"));
+            NoErrors();
+            Assert.Equal("1", PropertyValue(goblinCard, "kills"));
+
+            await RunSteps(Change(goblinCard, "1", property: "typo"));
+            Assert.Contains(lobby.EventLog.GetEntries(), e => e.Level == "Error" && e.Message.Contains("typo"));
+            Assert.Null(PropertyValue(goblinCard, "typo"));
+        }
+
+        [Fact]
+        public async Task Change_OfText_OrAProtectedProperty_IsRefused_AndLeavesIt()
+        {
+            await RunSteps(SetTo(goblinCard, "name2=Bob"), Change(goblinCard, "1", property: "name2"));
+            Assert.Contains(lobby.EventLog.GetEntries(), e => e.Level == "Error" && e.Message.Contains("not a number"));
+            Assert.Equal("Bob", PropertyValue(goblinCard, "name2"));
+
+            await RunSteps(SetGameProperty("pin", "1234", isProtected: true));
+            await RunSteps(Change(gameId, "1", start: "0", property: "pin"));
+            Assert.Equal("1234", GameProperty("pin")!.Value);
+        }
+
+        [Fact]
+        public async Task PropertyList_AddsUpdatesAndRemovesARow()
+        {
+            JObject Row(string operation, string? fields = null) => new() { ["Type"] = "PropertyList", ["Data"] = new JObject {
+                ["Operation"] = operation, ["ParentId"] = goblinCard.ToString(), ["PropertyName"] = "bag", ["Fields"] = fields, ["ItemId"] = "%row%",
+                ["Output"] = operation == "Add" ? "row" : null } };
+
+            // ItemId is only for Update and Remove: Add ignores it.
+            await RunSteps(SetTo(goblinCard, "bag=[]"), Row("Add", "{\"name\":\"Rope\"}"), Row("Update", "{\"name\":\"Long rope\"}"));
+            NoErrors();
+            Assert.Contains("Long rope", PropertyValue(goblinCard, "bag"));
+
+            await RunSteps(SetTo(goblinCard, "bag=[]"), Row("Add", "{\"name\":\"Rope\"}"), Row("Remove"));
+            NoErrors();
+            Assert.DoesNotContain("Rope", PropertyValue(goblinCard, "bag"));
+        }
+
         // SetPermission: share a card for viewing (e.g. a Trilium lore note), only Read or
         // Control, only by someone who has it; the players who gain or lose it are told.
         private static JObject SetPermission(Guid entity, string player, string permission = "Read", bool revoke = false) =>

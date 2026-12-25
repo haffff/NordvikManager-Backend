@@ -136,7 +136,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Theory]
         [InlineData("RunScript", "Output", "script")]
         [InlineData("ForEach", "ItemName", "item")]
-        [InlineData("GetPropertyValue", "Output", "value")]
+        [InlineData("Property", "Output", "value")]
         [InlineData("SendRequest", "Output", "object")]
         public void OutputKinds(string step, string arg, string kind)
         {
@@ -159,11 +159,18 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("Find", "playlists")]
         [InlineData("Find", "materials")]
         [InlineData("RollDice", "random")]
-        [InlineData("GetPropertyValue", "hp")]
+        [InlineData("Property", "hp")]
         [InlineData("RequestUserInput", "ask")]
         public void Keywords_SayWhatAStepIsFor(string step, string keyword)
         {
             Assert.Contains(keyword, StepDefinitionMetadata.Build(AllSteps().Single(s => s.Value == step)).Keywords);
+        }
+
+        // The editor orders and colours exactly these groups (editorTheme.js).
+        [Fact]
+        public void EveryStep_IsInAGroupThePickerKnows()
+        {
+            Assert.Empty(AllSteps().Where(s => !StepCategories.All.Contains(s.Category)).Select(s => $"{s.Value}: {s.Category}"));
         }
 
         [Fact]
@@ -238,7 +245,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("GetConnectedPlayers", "Value")]
         [InlineData("SetVariable", "Name")]
         [InlineData("ForEach", "ItemName")]
-        [InlineData("GetPropertyValue", "Output")]
+        [InlineData("Property", "Output")]
         [InlineData("RollDice", "OutputVariable")]
         public void VariableCreatingArguments_AreMarkedAsOutputs(string step, string arg)
         {

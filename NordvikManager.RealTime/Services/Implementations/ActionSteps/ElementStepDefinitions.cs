@@ -29,7 +29,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "draw", "shape", "circle", "wall", "area", "zone", "text on map", "add to map",
             "move", "teleport", "push", "rotate", "resize", "scale", "hide", "show", "recolour", "color", "layer", "token", "remove", "delete" };
-        public string Category => "Map";
+        public string Category => StepCategories.Map;
         public string Description => "Adds a circle, rectangle, line, cone, text or picture (an image material, not a token) to a map, saved like one a player drew or dropped (e.g. a wall of fire); " +
             "changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; " +
             "moves one, which players see glide; or deletes one. For a shape that only shows for a while, use Show Marker. " +

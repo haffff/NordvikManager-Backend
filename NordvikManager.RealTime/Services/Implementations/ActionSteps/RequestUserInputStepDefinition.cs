@@ -18,7 +18,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Value => "RequestUserInput";
         public IReadOnlyList<string> Keywords => new[] { "ask", "question", "prompt", "confirm", "input", "answer", "choose" };
         public string Description => "Asks one connected player a question and waits for the answer (up to Timeout, 1 minute by default): typed text, or one of Options as buttons. When the player cancels, doesn't answer or isn't connected the action stops, unless Stop If Cancelled is off (then the answer is empty).";
-        public string Category => "Control Flow";
+        public string Category => StepCategories.Ask;
         public string? Summary => "Ask[ {UserName}][ {UserID}]: {Message}[ → {Output}]";
         public Type DataType => typeof(RequestUserInputStepData);
 

@@ -16,20 +16,21 @@ using Xunit;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Regression coverage for the new GetPropertyValue step, added so roll actions
+    // Regression coverage for the Property step's Get, added so roll actions
     // (skill/save/ability checks) can read a single character-sheet property's value
     // without needing to unwrap QueryProperties' list result.
-    public class GetPropertyValueStepDefinitionTests
+    public class PropertyStepGetTests
     {
         private readonly Mock<IMediator> _mediator = new();
-        private readonly GetPropertyValueStepDefinition _step = new();
+        private readonly PropertyStepDefinition _step = new(Mock.Of<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), new NordvikManager.Services.Implementations.PropertyService());
 
         private static ActionStep MakeStep(Guid parentId, string propertyName, string output = "modifier", string defaultValue = "0") =>
             new ActionStep
             {
-                Type = "GetPropertyValue",
+                Type = "Property",
                 Data = JObject.FromObject(new
                 {
+                    Operation = "Get",
                     ParentId = parentId.ToString(),
                     PropertyName = propertyName,
                     Output = output,
@@ -102,9 +103,10 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var variables = new Dictionary<string, object>();
             var step = new ActionStep
             {
-                Type = "GetPropertyValue",
+                Type = "Property",
                 Data = JObject.FromObject(new
                 {
+                    Operation = "Get",
                     ParentId = "not-a-guid",
                     PropertyName = "strength_mod",
                     Output = "modifier",
