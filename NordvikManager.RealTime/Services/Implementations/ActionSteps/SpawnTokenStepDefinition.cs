@@ -22,7 +22,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Spawn Token";
         public string Value => "SpawnToken";
         public IReadOnlyList<string> Keywords => new[] { "place", "token", "monster", "summon", "put on map", "creature" };
-        public string Category => "Map";
+        public string Category => StepCategories.Map;
         public string Description => "Places a token of a card (or from a token file) on a map. Works from hooks too: no player's browser is needed.";
         public string? Summary => "Place a token[ of {CardId}][ {Token}] at {X}, {Y}[ → {Output}]";
         public Type DataType => typeof(SpawnTokenStepData);

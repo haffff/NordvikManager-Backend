@@ -1,4 +1,5 @@
-﻿using NordvikManager.Application.Mapping;
+using Microsoft.EntityFrameworkCore;
+using NordvikManager.Application.Mapping;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Services;
 using NordvikManager.Infrastructure.Interfaces;
@@ -37,7 +38,9 @@ namespace NordvikManager.Application.Commands.Properties.GetProperties
             {
                 properties = properties.Where(x => x.Name == request.PropertyName);
             }
-            return properties.AsEnumerable().Select(x =>
+            // Not from what this context loaded before: another one may have changed it since (an
+            // action keeps one context for all its steps, and its changes go through the lobby's).
+            return properties.AsNoTracking().AsEnumerable().Select(x =>
             {
                 var dto = mapper.Map<PropertyDTO>(x);
                 if (x.IsProtected)

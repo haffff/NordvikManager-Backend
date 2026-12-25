@@ -2,6 +2,7 @@ using NordvikManager.Application.Commands.Actions.Find;
 using NordvikManager.Application.Commands.BattleMap;
 using NordvikManager.Application.DataTransferObjects.Game;
 using NordvikManager.Application.Exceptions;
+using NordvikManager.Domain.Enums;
 using NordvikManager.Services.Implementations;
 using NordvikManager.Services.Implementations.ActionBody;
 using NordvikManager.Services.Implementations.ActionSteps;
@@ -13,6 +14,7 @@ using Moq;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -208,12 +210,138 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 
             await Run(new { What = "battleMaps", First = true, Output = "bm" });
             Assert.Equal(_views[0].Id, _finds[1].Id);
+
+            // Asked for by a part of its name: the first of those, not the one on screen.
+            await Run(new { What = "battleMaps", First = true, NameContains = "sid", Output = "bm" });
+            Assert.Null(_finds[2].Id);
         }
 
         [Fact]
         public async Task UnknownKind_IsAnActionError()
         {
             await Assert.ThrowsAsync<NordvikManager.Application.Exceptions.ActionProcessException>(() => Run(new { What = "", Output = "x" }));
+        }
+
+        // ── Playlists: what is playing is the running game's, added to what the database has ──
+
+        private readonly Guid _playing = Guid.NewGuid(), _paused = Guid.NewGuid(), _together = Guid.NewGuid(),
+            _stopped = Guid.NewGuid(), _board = Guid.NewGuid(), _track = Guid.NewGuid();
+
+        private void SomePlaylists()
+        {
+            JObject Playlist(Guid id, string kind = "music") => new() { ["id"] = id.ToString(), ["kind"] = kind };
+            _mediator.Setup(m => m.Send(It.Is<FindCommand>(c => c.What == "playlists"), It.IsAny<CancellationToken>()))
+                .Callback<IRequest<List<JObject>>, CancellationToken>((c, _) => _finds.Add((FindCommand)c))
+                .ReturnsAsync(() => new List<JObject> { Playlist(_stopped), Playlist(_board, "soundboard"), Playlist(_paused), Playlist(_playing), Playlist(_together) });
+
+            void Playback(Guid id, bool paused = false, PlaybackMode mode = PlaybackMode.Sequential) =>
+                _lobby.ActivePlaylistPlaybacks[id] = new PlaylistPlaybackState
+                {
+                    PlaylistId = id, IsPaused = paused, Mode = mode, CurrentTrackIndex = 1,
+                    TrackOrder = new List<Guid> { Guid.NewGuid(), _track },
+                    TrackNames = new Dictionary<Guid, string> { [_track] = "Tavern" },
+                };
+            Playback(_playing);
+            Playback(_paused, paused: true);
+            Playback(_together, mode: PlaybackMode.Concurrent);
+        }
+
+        private string Named(string id) => id == _playing.ToString() ? "playing" : id == _paused.ToString() ? "paused"
+            : id == _together.ToString() ? "together" : id == _stopped.ToString() ? "stopped" : "board";
+
+        [Theory]
+        [InlineData(null, "stopped,board,paused,playing,together")]
+        [InlineData("any", "stopped,board,paused,playing,together")]
+        [InlineData("Active", "paused,playing,together")]
+        [InlineData("playing", "playing,together")]
+        [InlineData("paused", "paused")]
+        [InlineData("stopped", "stopped")]
+        public async Task Playlists_ByState(string state, string expected)
+        {
+            SomePlaylists();
+
+            var vars = await Run(new { What = "playlists", State = state, Output = "p" });
+
+            Assert.Equal(expected, string.Join(",", ((JArray)vars["p"]).Select(p => Named((string)p["id"]))));
+        }
+
+        // The first playlist found is stopped: First must pick among those in the wanted state.
+        [Fact]
+        public async Task Playlists_FirstActive_WithItsCurrentTrack()
+        {
+            SomePlaylists();
+
+            var playing = (JObject)(await Run(new { What = "playlists", State = "playing", First = true, Output = "p" }))["p"];
+
+            Assert.Equal("playing", (string)playing["state"]);
+            Assert.Equal(_track.ToString(), (string)playing["currentTrackId"]);
+            Assert.Equal("Tavern", (string)playing["currentTrackName"]);
+        }
+
+        [Fact]
+        public async Task Playlists_ConcurrentOrStopped_HaveNoCurrentTrack_AndASoundboardNoState()
+        {
+            SomePlaylists();
+
+            var found = (JArray)(await Run(new { What = "playlists", Output = "p" }))["p"];
+            JToken Of(Guid id) => found.Single(p => (string)p["id"] == id.ToString());
+
+            Assert.Equal(JTokenType.Null, Of(_together)["currentTrackId"].Type);
+            Assert.Equal(JTokenType.Null, Of(_stopped)["currentTrackId"].Type);
+            Assert.Equal(JTokenType.Null, Of(_board)["state"].Type);
+        }
+
+        [Fact]
+        public async Task Playlists_FirstActive_WhenNothingPlays_IsNothing()
+        {
+            SomePlaylists();
+            _lobby.ActivePlaylistPlaybacks.Clear();
+
+            Assert.Null((await Run(new { What = "playlists", State = "active", First = true, Output = "p" }))["p"]);
+        }
+
+        [Fact]
+        public async Task Playlists_AreMusicUnlessAskedOrFoundById()
+        {
+            await Run(new { What = "playlists", Output = "p" });
+            await Run(new { What = "playlists", Kind = "Soundboard", Output = "p" });
+            await Run(new { What = "playlists", Kind = "any", Output = "p" });
+            await Run(new { What = "playlists", Id = Guid.NewGuid().ToString(), Output = "p" });
+
+            Assert.Equal(new PlaylistKind?[] { PlaylistKind.Music, PlaylistKind.Soundboard, null, null }, _finds.Select(f => f.PlaylistKind));
+        }
+
+        // Left from when What was tokens: hidden now, so it mustn't stop the action.
+        [Fact]
+        public async Task AreaFields_AreIgnored_ForKindsNotOnAMap()
+        {
+            await Run(new { What = "playlists", Shape = "cone", Near = Guid.NewGuid().ToString(), Output = "p" });
+
+            Assert.Null(_finds[0].Shape);
+            Assert.Null(_finds[0].NearElementId);
+        }
+
+        [Fact]
+        public async Task Materials_PassTheirFilters()
+        {
+            await Run(new { What = "materials", Type = "Image", Key = " my.key ", NameContains = "map", Output = "m" });
+            await Run(new { What = "materials", Type = "any", Output = "m" });
+
+            Assert.Equal(("image", "my.key", "map"), (_finds[0].MaterialType, _finds[0].Key, _finds[0].NameContains));
+            Assert.Null(_finds[1].MaterialType);
+        }
+
+        [Theory]
+        [InlineData("playlists", "State", "loud")]
+        [InlineData("playlists", "Kind", "songs")]
+        [InlineData("materials", "Type", "picture")]
+        public async Task UnknownChoice_SaysWhichThereAre(string what, string argument, string value)
+        {
+            var data = new JObject { ["What"] = what, [argument] = value, ["Output"] = "x" };
+
+            var error = await Assert.ThrowsAsync<ActionProcessException>(() => Run(data));
+
+            Assert.Contains($"'{argument}' must be one of", error.Message);
         }
     }
 }

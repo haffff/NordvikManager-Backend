@@ -152,6 +152,30 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("DeleteResource", "Delete")]
         public void OldResourceSteps_RunAsMaterial(string old, string operation) => RunsAs(old, "Material", operation);
 
+        [Theory]
+        [InlineData("SetProperty", "Property", "Set")]
+        [InlineData("SetProperties", "Property", "SetMany")]
+        [InlineData("GetPropertyValue", "Property", "Get")]
+        [InlineData("DeleteProperty", "Property", "Delete")]
+        [InlineData("AddPropertyListItem", "PropertyList", "Add")]
+        [InlineData("UpdatePropertyListItem", "PropertyList", "Update")]
+        [InlineData("RemovePropertyListItem", "PropertyList", "Remove")]
+        [InlineData("PlaySound", "Sound", "Play")]
+        [InlineData("StopSound", "Sound", "Stop")]
+        [InlineData("RunClientCommand", "ClientCommand", "Run")]
+        public void OldPropertySoundAndClientSteps_RunAsTheMergedStep(string old, string step, string operation) => RunsAs(old, step, operation);
+
+        [Fact]
+        public void FireClientMediator_RunsAsClientCommandEvent_WithPayloadAsData()
+        {
+            var alias = StepAliases.Find("FireClientMediator")!;
+            var data = StepAliases.TranslateData(alias, JObject.Parse("""{ "EventName": "e", "Payload": "{}", "Player": "GM" }"""));
+
+            Assert.Equal(("ClientCommand", "Event"), (alias.New, data["Operation"]!.ToString()));
+            Assert.Equal("{}", data["Data"]!.ToString());
+            Assert.Null(data["Payload"]);
+        }
+
         // Get Turn Order's Output is the Turn Order step's Result: its Output is Add's new entry id.
         [Fact]
         public void GetTurnOrder_RunsAsTurnOrderGet_WithOutputAsResult()

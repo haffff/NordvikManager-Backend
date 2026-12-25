@@ -1,0 +1,125 @@
+{
+  "key": "change_scene",
+  "name": "Change scene",
+  "category": "session",
+  "description": "One click to show a map, switch the music and tell everyone where they are. Leave out what you don't need.",
+  "start": [
+    "toolbar",
+    "chatCommand",
+    "manual"
+  ],
+  "command": "scene",
+  "settings": [
+    {
+      "key": "sceneMap",
+      "label": "Map to show",
+      "type": "map"
+    },
+    {
+      "key": "music",
+      "label": "Music",
+      "type": "playlist",
+      "help": "Other music stops first."
+    },
+    {
+      "key": "title",
+      "label": "Chat title",
+      "type": "text",
+      "default": "The scene changes"
+    },
+    {
+      "key": "message",
+      "label": "What everyone reads",
+      "type": "longText"
+    }
+  ],
+  "content": [
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "What is filled in",
+        "Output": "",
+        "Script": "return { hasMap: vars.sceneMap ? \"yes\" : \"no\", hasMusic: vars.music ? \"yes\" : \"no\", hasMessage: vars.message ? \"yes\" : \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "A map",
+        "Condition": "'%hasMap%' = 'yes'",
+        "Then": [
+          {
+            "Type": "Map",
+            "Data": {
+              "Label": "Show it",
+              "Operation": "Show",
+              "MapId": "%sceneMap%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Music",
+        "Condition": "'%hasMusic%' = 'yes'",
+        "Then": [
+          {
+            "Type": "Find",
+            "Data": {
+              "Label": "What is playing",
+              "What": "playlists",
+              "State": "active",
+              "Output": "playing"
+            }
+          },
+          {
+            "Type": "ForEach",
+            "Data": {
+              "Label": "Each",
+              "Collection": "playing",
+              "ItemName": "old",
+              "Do": [
+                {
+                  "Type": "Playlist",
+                  "Data": {
+                    "Label": "Stop it",
+                    "Operation": "Stop",
+                    "PlaylistId": "%old.id%"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "Type": "Playlist",
+            "Data": {
+              "Label": "Play the new one",
+              "Operation": "Play",
+              "PlaylistId": "%music%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "A message",
+        "Condition": "'%hasMessage%' = 'yes'",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Tell everyone",
+              "Template": "Text",
+              "Title": "%title%",
+              "Message": "%message%"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

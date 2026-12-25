@@ -131,7 +131,7 @@ namespace NordvikManager.Tests.ActionScenarios
         }
 
         // A Chat Command action that whispers "<tag> got /<command> <args>" back.
-        private async Task AddChatAction(string tag, string? hookFilter, bool enabled = true)
+        private async Task AddChatAction(string tag, string? hookFilter, bool enabled = true, string more = "")
         {
             using var scope = services.CreateScope();
             var content = new JArray(new JObject
@@ -140,7 +140,7 @@ namespace NordvikManager.Tests.ActionScenarios
                 ["Data"] = new JObject
                 {
                     ["Template"] = "Text",
-                    ["Message"] = $"{tag} got /%ChatCommand% %ChatArgs%",
+                    ["Message"] = $"{tag} got /%ChatCommand% %ChatArgs%" + more,
                     ["Player"] = "%playerId%",
                 },
             });
@@ -156,8 +156,8 @@ namespace NordvikManager.Tests.ActionScenarios
             });
         }
 
-        private Task Say(PlayerDTO who, string text) =>
-            lobby.HandleCommand(who, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatPush, Data = text });
+        private Task Say(PlayerDTO who, string text, string? battleMapId = null) =>
+            lobby.HandleCommand(who, new WebSocketCommand { Command = WebSocketCommandNames.CmdChatPush, Data = text, BattleMapId = battleMapId });
 
         private List<string> ChatTo(PlayerDTO who)
         {
@@ -191,6 +191,38 @@ namespace NordvikManager.Tests.ActionScenarios
             Assert.DoesNotContain(ChatTo(player), m => m.Contains("Spells got"));
             Assert.DoesNotContain(ChatTo(player), m => m.Contains("Wrong command"));
             Assert.DoesNotContain(ChatTo(gm), m => m.Contains("/VOTE 2"));
+        }
+
+        // The action works on the map the player is looking at, not on the game's first one.
+        [Fact]
+        public async Task ListedCommand_KnowsTheMapThePlayerLooksAt()
+        {
+            Guid second = Guid.NewGuid(), secondMap = Guid.NewGuid();
+            using (var scope = services.CreateScope())
+            {
+                var db = (DndOneContext)scope.ServiceProvider.GetRequiredService<IDbContext>();
+                var game = db.Set<GameModel>().Single(g => g.Id == gameId);
+                foreach (var (view, map) in new[] { (Guid.NewGuid(), Guid.NewGuid()), (second, secondMap) })
+                {
+                    db.Add(new MapModel { Id = map, Name = "m", Game = game });
+                    db.Add(new BattleMapModel { Id = view, Name = "v", MapId = map, Game = game });
+                    foreach (var id in new[] { view, map })
+                        db.Set<PermissionModel>().Add(new PermissionModel { Id = Guid.NewGuid(), ModelID = id, PlayerID = lobby.SystemPlayer.Id!.Value, Permission = Permission.All });
+                }
+                db.SaveChanges();
+            }
+            await AddChatAction("Where", "where", more: " on %battleMapId% %mapId%");
+
+            await Say(player, "/where now", second.ToString());
+            Assert.True(await Eventually(() => ChatTo(player).Any(m => m.Contains($"/where now on {second} {secondMap}"))), "it didn't get the map");
+
+            // A view that isn't this game's says nothing.
+            var foreign = Guid.NewGuid().ToString();
+            await Say(player, "/where else", foreign);
+            Assert.True(await Eventually(() => ChatTo(player).Any(m => m.Contains("/where else on"))));
+            Assert.DoesNotContain(ChatTo(player), m => m.Contains(foreign));
+            lock (sent)
+                Assert.All(sent, s => Assert.Null(s.Command.BattleMapId));
         }
 
         [Fact]

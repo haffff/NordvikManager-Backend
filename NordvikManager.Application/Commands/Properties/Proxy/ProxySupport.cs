@@ -13,8 +13,8 @@ namespace NordvikManager.Application.Commands.Properties.Proxy
 
         /// <summary>
         /// Whether the action's addon lets it reach this address: an addon declaring its network
-        /// (info.json "network") is held to it; an action the GM made, or an addon that doesn't
-        /// say, isn't. One query, the addon's network only.
+        /// (info.json "network") is held to it, and so is an action made from one of its
+        /// templates; an action the GM made, or an addon that doesn't say, isn't.
         /// </summary>
         public static async Task<bool> IsAllowedByAddonAsync(IDbContext dbContext, Guid? actionId, IReadOnlyList<Guid>? callerActionIds,
             string? targetUrl, CancellationToken cancellationToken)
@@ -29,7 +29,13 @@ namespace NordvikManager.Application.Commands.Properties.Proxy
                 .Where(a => a.Actions!.Any(x => ids.Contains(x.Id)))
                 .Select(a => new { a.Network, ActionIds = a.Actions!.Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToList() })
                 .ToListAsync(cancellationToken);
-            Domain.Entities.AddonNetwork? NetworkOf(Guid action) => addons.FirstOrDefault(a => a.ActionIds.Contains(action))?.Network;
+            var fromTemplates = await dbContext.Actions
+                .Where(a => ids.Contains(a.Id) && a.SourceNetwork != null)
+                .Select(a => new { a.Id, a.SourceNetwork })
+                .ToListAsync(cancellationToken);
+            Domain.Entities.AddonNetwork? NetworkOf(Guid action) =>
+                addons.FirstOrDefault(a => a.ActionIds.Contains(action))?.Network
+                ?? fromTemplates.FirstOrDefault(a => a.Id == action)?.SourceNetwork;
 
             // An action whose addon says where it connects keeps to that, whoever runs it.
             if (actionId is Guid own && NetworkOf(own) is { } declared)

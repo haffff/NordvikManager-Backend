@@ -1,0 +1,138 @@
+{
+  "key": "roll_initiative",
+  "name": "Roll initiative for everyone",
+  "category": "combat",
+  "description": "Rolls initiative for every token on the map, puts them in the turn order and sorts it. Tokens players can't see are hidden in it too.",
+  "start": [
+    "toolbar",
+    "chatCommand"
+  ],
+  "command": "initiative",
+  "settings": [
+    {
+      "key": "dice",
+      "label": "Dice",
+      "type": "dice",
+      "default": "1d20"
+    },
+    {
+      "key": "bonusProperty",
+      "label": "Bonus property",
+      "type": "text",
+      "default": "initiative",
+      "help": "A number property on cards that is added to the roll. Cards without it add nothing."
+    },
+    {
+      "key": "startOver",
+      "label": "Clear the turn order first",
+      "type": "yesNo",
+      "default": "true"
+    }
+  ],
+  "content": [
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Start with an empty turn order",
+        "Condition": "'%startOver%' = 'true'",
+        "Then": [
+          {
+            "Type": "TurnOrder",
+            "Data": {
+              "Label": "Clear it",
+              "Operation": "Reset",
+              "Clear": "true"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "The tokens on this map",
+        "What": "tokens",
+        "Output": "tokens"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each token",
+        "Collection": "tokens",
+        "ItemName": "target",
+        "Do": [
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Where its bonus is",
+              "Output": "",
+              "Script": "return { bonusOf: vars.target.cardId || vars.target.id };"
+            }
+          },
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Its bonus",
+              "Operation": "Get",
+              "ParentId": "%bonusOf%",
+              "PropertyName": "%bonusProperty%",
+              "DefaultValue": "0",
+              "Output": "bonus"
+            }
+          },
+          {
+            "Type": "RollDice",
+            "Data": {
+              "Label": "Roll",
+              "DiceString": "%dice%",
+              "OutputVariable": "rolled",
+              "SimpleOutput": true
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Total",
+              "Output": "",
+              "Script": "return { total: Number(vars.rolled) + (Number(vars.bonus) || 0) };"
+            }
+          },
+          {
+            "Type": "TurnOrder",
+            "Data": {
+              "Label": "Add it",
+              "Operation": "Add",
+              "ElementId": "%target.id%",
+              "Initiative": "%total%",
+              "Hidden": "%target.hidden%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "TurnOrder",
+      "Data": {
+        "Label": "Highest first",
+        "Operation": "Sort"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "A new turn order starts at the top",
+        "Condition": "'%startOver%' = 'true'",
+        "Then": [
+          {
+            "Type": "TurnOrder",
+            "Data": {
+              "Label": "Start round 1",
+              "Operation": "Reset"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

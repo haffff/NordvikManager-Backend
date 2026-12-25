@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using NordvikManager.Application.Commands.BattleMap;
 using NordvikManager.Application.Commands.Security.CheckPermissions;
 using NordvikManager.Application.Commands.Security.GetEffectivePermissions;
 using NordvikManager.Application.Commands.Security.GetPermissions;
@@ -259,7 +260,13 @@ namespace NordvikManager.Services.Implementations
         /// </summary>
         private async Task<bool> TryHandleActionChatCommandAsync(WebSocketCommand message, PlayerDTO player)
         {
-            if (message.Command != WebSocketCommandNames.CmdChatPush || message.Data?.Type != JTokenType.String || message.Verbatim)
+            if (message.Command != WebSocketCommandNames.CmdChatPush)
+                return false;
+
+            // Which map the sender looks at is for the action, not for everyone the message goes to.
+            var battleMapId = message.BattleMapId;
+            message.BattleMapId = null;
+            if (message.Data?.Type != JTokenType.String || message.Verbatim)
                 return false;
 
             var text = message.Data.ToString().Trim();
@@ -281,11 +288,37 @@ namespace NordvikManager.Services.Implementations
                 ChatArgs = space < 0 ? string.Empty : text[(space + 1)..].Trim(),
                 ChatText = text,
             };
-            _ = Task.Run(() => ActionProcessingService.CallHookAsync(Hook.ChatCommand, args));
+            _ = Task.Run(async () =>
+            {
+                await SetMapAsync(args, battleMapId);
+                await ActionProcessingService.CallHookAsync(Hook.ChatCommand, args);
+            });
 
             message.OnlyToSender = true;
             message.Result = WebSocketCommandNames.ResultOk;
             return true;
+        }
+
+        // The view the player looks at, when it's one of this game's, and the map it shows.
+        private async Task SetMapAsync(ChatCommandHookArgs args, string? battleMapId)
+        {
+            if (!Guid.TryParse(battleMapId, out var id))
+                return;
+            try
+            {
+                using var scope = serviceScopeFactory.CreateScope();
+                var views = await scope.ServiceProvider.GetRequiredService<IMediator>()
+                    .Send(new GetBattleMapsCommand { GameID = GameId, Player = SystemPlayer });
+                if (views?.FirstOrDefault(v => v.Id == id) is not { } view)
+                    return;
+                args.battleMapId = view.Id.ToString();
+                args.mapId = view.MapId.ToString();
+            }
+            catch (Exception e)
+            {
+                // The action still runs, on the game's first map.
+                EventLog.Log("Warning", "Action", $"/{args.ChatCommand}: couldn't tell which map the player is on: {e.Message}");
+            }
         }
 
         // Use OrdinalIgnoreCase to avoid a string allocation from .ToLower()

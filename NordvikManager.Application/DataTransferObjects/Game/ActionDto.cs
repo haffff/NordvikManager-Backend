@@ -15,6 +15,15 @@ namespace NordvikManager.Application.DataTransferObjects.Game
         public string Prefix { get; set; }
         public bool IsEnabled { get; set; }
         public string Content { get; set; }
+        /// <summary>Its settings, as JSON (ActionSettings). In an update, null leaves them as they are and "" removes them.</summary>
+        public string? Settings { get; set; }
+        /// <summary>
+        /// The template it was made from, given when it's added. In an update only "" does
+        /// something: the action no longer counts as made from it, and its network limit goes.
+        /// </summary>
+        public string? Source { get; set; }
+        /// <summary>Read only: where the addon its template came from lets it connect; null: anywhere.</summary>
+        public AddonNetworkDto? SourceNetwork { get; set; }
         public Permission? Permission { get; set; }
         public Permission? GenericPermission { get; set; }
         public Permission? GmPermission { get; set; }

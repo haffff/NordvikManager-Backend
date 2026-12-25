@@ -50,6 +50,7 @@ namespace NordvikManager.Application.Commands.Addons.UninstallAddon
                 .Include(x => x.Resources)
                 .Include(x => x.Templates)
                 .Include(x => x.Actions)
+                .Include(x => x.ActionTemplates)
                 .AsSplitQuery()
                 .FirstOrDefault(x => x.Id == request.AddonId || x.Key == request.AddonKey);
 
@@ -133,6 +134,9 @@ namespace NordvikManager.Application.Commands.Addons.UninstallAddon
             }
 
             gameEventLogger.Info("AddonUninstall", $"[trace] actions removed ({watch.ElapsedMilliseconds} ms)");
+
+            // Actions GMs made from its templates are theirs and stay.
+            dbContext.ActionTemplates.RemoveRange(addon.ActionTemplates!);
 
             dbContext.Remove(addon);
             await dbContext.SaveChangesAsync();

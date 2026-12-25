@@ -1,0 +1,108 @@
+{
+  "key": "random_card",
+  "name": "Random card on the map",
+  "category": "maps",
+  "description": "Right-click the map to place a copy of a random card, such as a random monster. It picks from the cards that have a property you choose.",
+  "start": [
+    "mapMenu"
+  ],
+  "settings": [
+    {
+      "key": "poolProperty",
+      "label": "Pick from cards with this property",
+      "type": "text",
+      "default": "monster"
+    }
+  ],
+  "content": [
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "The cards to choose from",
+        "What": "cards",
+        "Property": "%poolProperty%",
+        "Output": "pool"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "How many",
+        "Output": "",
+        "Script": "return { poolSize: vars.pool.length };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "None to choose from",
+        "Condition": "%poolSize% = 0",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Say so",
+              "Template": "Text",
+              "Title": "Random card",
+              "Player": "%playerId%",
+              "Message": "No card has the property '%poolProperty%'."
+            }
+          },
+          {
+            "Type": "Exit",
+            "Data": {
+              "Label": "Stop"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RollDice",
+      "Data": {
+        "Label": "Pick one",
+        "DiceString": "1d%poolSize%",
+        "OutputVariable": "pick",
+        "SimpleOutput": true
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "The picked card",
+        "Output": "",
+        "Script": "return { picked: vars.pool[Number(vars.pick) - 1] };"
+      }
+    },
+    {
+      "Type": "Card",
+      "Data": {
+        "Label": "A copy of it",
+        "Operation": "Create",
+        "Name": "%picked.name%",
+        "TemplateId": "%picked.id%",
+        "Output": "copy"
+      }
+    },
+    {
+      "Type": "Property",
+      "Data": {
+        "Label": "The copy isn't one to pick from",
+        "Operation": "Delete",
+        "ParentId": "%copy%",
+        "PropertyName": "%poolProperty%"
+      }
+    },
+    {
+      "Type": "ClientCommand",
+      "Data": {
+        "Label": "Its token where the map was clicked",
+        "Operation": "Run",
+        "Panel": "BattleMap_token",
+        "Command": "CreateToken",
+        "Player": "%playerId%",
+        "Data": "{\"contextId\": \"%battleMapId%\", \"cardId\": \"%copy%\", \"position\": %position%}"
+      }
+    }
+  ]
+}

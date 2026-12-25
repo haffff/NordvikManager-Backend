@@ -34,6 +34,8 @@ namespace NordvikManager.Domain.Entities
         public List<CardModel>? Views { get; set; }
         public List<CardModel>? Templates { get; set; }
         public List<ActionModel>? Actions { get; set; }
+        /// <summary>Templates GMs make their own actions from (its ActionTemplates/ folder).</summary>
+        public List<ActionTemplateModel>? ActionTemplates { get; set; }
         public List<ResourceModel>? Resources { get; set; }
     }
 }

@@ -39,7 +39,10 @@
         "Name": "text57",
         "Path": "text58",
         "Permission": null,
-        "Prefix": "text63"
+        "Prefix": "text63",
+        "Settings": "text65",
+        "Source": "text66",
+        "SourceNetwork": null
       }
     ],
     "Author": "text7",
@@ -69,12 +72,12 @@
     "Resources": [
       {
         "Data": "AQID",
-        "Id": "00000000-0000-0000-0000-000000000068",
-        "Key": "text77",
+        "Id": "00000000-0000-0000-0000-000000000085",
+        "Key": "text94",
         "MimeType": "image/jpeg",
-        "Name": "text76",
-        "Path": "text79",
-        "PlayerId": "00000000-0000-0000-0000-000000000080",
+        "Name": "text93",
+        "Path": "text96",
+        "PlayerId": "00000000-0000-0000-0000-000000000097",
         "PlayerName": null,
         "Storage": 1,
         "Volume": 0.5

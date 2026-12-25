@@ -203,6 +203,15 @@ namespace NordvikManager.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Settings")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceNetwork")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AddonModelId");
@@ -210,6 +219,60 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.HasIndex("GameId");
 
                     b.ToTable("Actions");
+                });
+
+            modelBuilder.Entity("NordvikManager.Domain.Entities.BattleMap.ActionTemplateModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AddonModelId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Command")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ForPlayers")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Hook")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Settings")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Start")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddonModelId");
+
+                    b.ToTable("ActionTemplates");
                 });
 
             modelBuilder.Entity("NordvikManager.Domain.Entities.BattleMap.BattleMapModel", b =>
@@ -872,6 +935,14 @@ namespace NordvikManager.Infrastructure.Migrations
                     b.Navigation("Game");
                 });
 
+            modelBuilder.Entity("NordvikManager.Domain.Entities.BattleMap.ActionTemplateModel", b =>
+                {
+                    b.HasOne("NordvikManager.Domain.Entities.AddonModel", null)
+                        .WithMany("ActionTemplates")
+                        .HasForeignKey("AddonModelId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("NordvikManager.Domain.Entities.BattleMap.BattleMapModel", b =>
                 {
                     b.HasOne("NordvikManager.Domain.Entities.BattleMap.GameModel", "Game")
@@ -1084,6 +1155,8 @@ namespace NordvikManager.Infrastructure.Migrations
 
             modelBuilder.Entity("NordvikManager.Domain.Entities.AddonModel", b =>
                 {
+                    b.Navigation("ActionTemplates");
+
                     b.Navigation("Actions");
 
                     b.Navigation("Resources");

@@ -1,7 +1,11 @@
+using NordvikManager.Application.Commands.Properties;
 using NordvikManager.Application.DataTransferObjects.Game;
+using NordvikManager.Application.Extension;
 using NordvikManager.Application.Mapping;
+using NordvikManager.Application.Services;
 using NordvikManager.Infrastructure.Interfaces;
 using NordvikManager.Domain.Entities.BattleMap;
+using NordvikManager.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json.Linq;
 
@@ -16,6 +20,15 @@ namespace NordvikManager.Application.Commands.Actions.Find
         public override async Task<List<JObject>> Handle(FindCommand request, CancellationToken cancellationToken)
         {
             await base.Handle(request, cancellationToken);
+            var found = Query(request);
+            // Here rather than in the queries: SQLite ignores case only for ASCII letters.
+            return string.IsNullOrWhiteSpace(request.NameContains)
+                ? found
+                : found.Where(x => ((string?)x["name"])?.Contains(request.NameContains, StringComparison.OrdinalIgnoreCase) == true).ToList();
+        }
+
+        private List<JObject> Query(FindCommand request)
+        {
             var gameId = request.GameId;
             var withProperty = string.IsNullOrWhiteSpace(request.Property) ? null : OwnersOf(request.Property);
 
@@ -58,6 +71,28 @@ namespace NordvikManager.Application.Commands.Actions.Find
                     return Filter(dbContext.Layouts.Where(l => l.GameModelId == gameId), request, null, l => l.Id, l => l.Name)
                         .Select(l => new { l.Id, l.Name }).AsEnumerable()
                         .Select(l => Shape(("id", l.Id), ("name", l.Name)))
+                        .ToList();
+                case "playlists":
+                    var playlists = dbContext.Playlists.Where(p => p.GameId == gameId);
+                    if (request.PlaylistKind is PlaylistKind playlistKind)
+                        playlists = playlists.Where(p => p.Kind == playlistKind);
+                    return Filter(playlists, request, null, p => p.Id, p => p.Name)
+                        .Select(p => new { p.Id, p.Name, p.Kind, p.Mode, p.Shuffle, p.Repeat, p.Volume, TrackCount = p.Resources.Count }).AsEnumerable()
+                        .Select(p => Shape(("id", p.Id), ("name", p.Name), ("kind", p.Kind.ToString().ToLowerInvariant()),
+                            ("mode", p.Mode.ToString().ToLowerInvariant()), ("shuffle", p.Shuffle), ("repeat", p.Repeat),
+                            ("volume", p.Volume), ("trackCount", p.TrackCount)))
+                        .ToList();
+                case "materials":
+                    var materials = dbContext.Resources.Where(r => r.GameId == gameId);
+                    if (!string.IsNullOrWhiteSpace(request.Key))
+                        materials = materials.Where(r => r.Key == request.Key);
+                    // Only these columns: a material's row also holds its file.
+                    return Filter(materials, request, null, r => r.Id, r => r.Name)
+                        .Select(r => new { r.Id, r.Name, r.Key, r.MimeType }).AsEnumerable()
+                        .Select(r => (Material: r, MimeType: r.MimeType.GetDescriptionValue()))
+                        .Select(r => (r.Material, r.MimeType, Type: MaterialKinds.KindOf(r.MimeType, r.Material.Key ?? r.Material.Name)))
+                        .Where(r => string.IsNullOrWhiteSpace(request.MaterialType) || r.Type == request.MaterialType)
+                        .Select(r => Shape(("id", r.Material.Id), ("name", r.Material.Name), ("key", r.Material.Key), ("type", r.Type), ("mimeType", r.MimeType)))
                         .ToList();
                 default:
                     throw new ArgumentException($"Find: unknown kind '{request.What}'. Use one of: {string.Join(", ", FindShapes.Fields.Keys)}.");
@@ -143,11 +178,53 @@ namespace NordvikManager.Application.Commands.Actions.Find
                     f.X, f.Y, f.W, f.H)).ToList();
             }
 
+            var seen = SeenByPlayers(request.GameId, found);
             return found.Select(x => tokensOnly
-                    ? Shape(("id", x.Id), ("name", x.Name), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H), ("cardId", x.CardId), ("mapId", x.MapId))
+                    ? Shape(("id", x.Id), ("name", x.Name), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H), ("cardId", x.CardId), ("mapId", x.MapId), ("hidden", !seen.Contains(x.Id)))
                     : Shape(("id", x.Id), ("name", x.Name), ("type", x.Type), ("isToken", x.IsToken), ("x", x.X), ("y", x.Y), ("w", x.W), ("h", x.H),
-                        ("cardId", x.CardId), ("mapId", x.MapId), ("object", x.Object)))
+                        ("cardId", x.CardId), ("mapId", x.MapId), ("hidden", !seen.Contains(x.Id)), ("object", x.Object)))
                 .ToList();
+        }
+
+        // Which of these at least one player who isn't a GM may see: by its permissions, and not on a
+        // layer the GM hid or keeps for GMs (as the map shows it, layerVisibility.js).
+        private HashSet<Guid> SeenByPlayers(Guid gameId, List<Described> found)
+        {
+            if (found.Count == 0)
+                return new HashSet<Guid>();
+
+            var masterId = dbContext.Games.Where(g => g.Id == gameId).Select(g => g.MasterId).FirstOrDefault();
+            var onGame = dbContext.Permissions.Where(p => p.ModelID == gameId).ToList();
+            bool IsGm(Guid id) => id == masterId
+                || (onGame.FirstOrDefault(p => p.PlayerID == id) ?? onGame.FirstOrDefault(p => p.All))?.Permission.HasFlag(Permission.Edit) == true;
+            var players = dbContext.Players.Where(p => p.Game.Id == gameId && !p.System).Select(p => p.Id).ToList()
+                .Where(id => !IsGm(id)).ToHashSet();
+
+            var ids = found.Select(f => f.Id).ToList();
+            var seen = dbContext.Permissions.Where(p => ids.Contains(p.ModelID) && (p.Permission & Permission.Read) == Permission.Read)
+                .Select(p => new { p.ModelID, p.PlayerID, p.All }).AsEnumerable()
+                .Where(p => p.All || players.Contains(p.PlayerID))
+                .Select(p => p.ModelID).ToHashSet();
+
+            var hiddenLayers = HiddenLayers(gameId);
+            seen.ExceptWith(found.Where(f => hiddenLayers.Contains(f.Layer)).Select(f => f.Id));
+            return seen;
+        }
+
+        private HashSet<int> HiddenLayers(Guid gameId)
+        {
+            static bool Flag(PropertyListItemDTO item, string name) => bool.TryParse(item.Fields.GetValueOrDefault(name), out var on) && on;
+
+            var layers = dbContext.Properties
+                .Where(p => p.ParentID == gameId && p.Name == AddCustomLayerCommandHandler.ListPropertyName)
+                .Select(p => p.Value).FirstOrDefault();
+            List<PropertyListItemDTO> items;
+            try { items = PropertyListJson.Deserialize(layers); }
+            catch (Newtonsoft.Json.JsonException) { return new HashSet<int>(); }
+            return items
+                .Where(item => Flag(item, "hidden") || Flag(item, "gmOnly"))
+                .Select(item => int.TryParse(item.Fields.GetValueOrDefault("layerId"), out var number) ? number : (int?)null)
+                .OfType<int>().ToHashSet();
         }
 
         // The centre of one of this game's elements, on the map; null when there is none.
@@ -160,7 +237,7 @@ namespace NordvikManager.Application.Commands.Actions.Find
         }
 
         private readonly record struct Described(Guid Id, Guid MapId, int GridSize, string? Name, string? Type, bool IsToken,
-            double X, double Y, double W, double H, string? CardId, JObject Object);
+            double X, double Y, double W, double H, string? CardId, int Layer, JObject Object);
 
         // The element's canvas object, its size on the map and its centre.
         private Described? Describe(ElementModel element)
@@ -185,7 +262,7 @@ namespace NordvikManager.Application.Commands.Actions.Find
 
             return new Described(element.Id, element.MapId, element.Map?.GridSize is > 0 ? element.Map.GridSize : 50,
                 (string?)o["name"], (string?)o["type"], o["isToken"]?.Type == JTokenType.Boolean && (bool)o["isToken"]!,
-                x, y, w, h, string.IsNullOrEmpty(cardId) ? null : cardId, o);
+                x, y, w, h, string.IsNullOrEmpty(cardId) ? null : cardId, element.Layer, o);
         }
 
         private static JObject Shape(params (string Name, object? Value)[] fields)

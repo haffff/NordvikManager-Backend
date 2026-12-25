@@ -25,7 +25,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Set Permission";
         public string Value => "SetPermission";
         public IReadOnlyList<string> Keywords => new[] { "share", "reveal", "show", "permission", "access", "unshare", "hide" };
-        public string Category => "Security";
+        public string Category => StepCategories.Permissions;
         public string Description => "Shares a card, token or map with a player or everyone (Read), or lets a player move a token (Control); or takes it back. Only by a player who has that right; never Edit.";
         public string? Summary => "Set permission {Permission} on {EntityId}[ for {Player}]";
         public Type DataType => typeof(SetPermissionStepData);
