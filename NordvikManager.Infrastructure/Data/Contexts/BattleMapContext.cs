@@ -139,6 +139,18 @@ namespace NordvikManager.Data.Contexts
                 .Property(a => a.SourceNetwork)
                 .HasConversion(networkToJson, networkComparer);
 
+            // An addon's card templates and views. Named here so the columns don't depend on
+            // the order EF finds the two lists in (the names are the ones it picked before).
+            modelBuilder.Entity<AddonModel>()
+                .HasMany(a => a.Templates)
+                .WithOne()
+                .HasForeignKey("AddonModelId");
+
+            modelBuilder.Entity<AddonModel>()
+                .HasMany(a => a.Views)
+                .WithOne()
+                .HasForeignKey("AddonModelId1");
+
             modelBuilder.Entity<AddonModel>()
                 .HasMany(a => a.ActionTemplates)
                 .WithOne()
