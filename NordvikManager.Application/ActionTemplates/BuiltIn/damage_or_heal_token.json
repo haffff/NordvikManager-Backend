@@ -2,10 +2,13 @@
   "key": "damage_or_heal_token",
   "name": "Damage or heal a token",
   "category": "combat",
-  "description": "Right-click a token to roll damage or healing and change its hit points.",
+  "description": "Damage or heal tokens: right-click one (or several selected), or use the chat command or a button and pick them on the map. One roll for all; healing stops at their maximum. The chat says who changed.",
   "start": [
-    "tokenMenu"
+    "tokenMenu",
+    "chatCommand",
+    "manual"
   ],
+  "command": "hit",
   "settings": [
     {
       "key": "title",
@@ -30,23 +33,64 @@
       "default": "1d8"
     },
     {
+      "key": "maxTargets",
+      "label": "How many may be picked",
+      "type": "number",
+      "default": "1",
+      "min": 1,
+      "max": 50,
+      "help": "When no token was right-clicked."
+    },
+    {
       "key": "hpProperty",
       "label": "Hit points property",
       "type": "text",
       "default": "hp",
       "help": "The property on cards that holds hit points. Tokens without a card use Bar 1."
+    },
+    {
+      "key": "maxHpProperty",
+      "label": "Maximum hit points property",
+      "type": "text",
+      "default": "hp_max",
+      "help": "Healing stops at it; a card without it has no limit. Tokens without a card use Bar 1's maximum."
     }
   ],
   "content": [
     {
-      "Type": "Find",
+      "Type": "RunScript",
       "Data": {
-        "Label": "The token",
-        "What": "tokens",
-        "Id": "%elementId%",
-        "AllMaps": true,
-        "First": true,
-        "Output": "target"
+        "Label": "Which tokens",
+        "Output": "",
+        "Script": "var ids = [].concat(vars.elementIds || []);\nif (vars.elementId && ids.indexOf(vars.elementId) < 0) ids.unshift(vars.elementId);\nreturn { ids: ids, clicked: ids.length ? \"yes\" : \"no\", lines: [], gmLines: [] };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "None clicked",
+        "Condition": "'%clicked%' = 'no'",
+        "Then": [
+          {
+            "Type": "RequestTargets",
+            "Data": {
+              "Label": "Pick them",
+              "Message": "%title%: pick up to %maxTargets%",
+              "Min": "1",
+              "Max": "%maxTargets%",
+              "StopIfCancelled": true,
+              "Output": "picked"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Their ids",
+              "Output": "",
+              "Script": "return { ids: vars.picked.map(function (t) { return t.id; }) };"
+            }
+          }
+        ]
       }
     },
     {
@@ -57,26 +101,140 @@
         "OutputVariable": "rolled",
         "SimpleOutput": true,
         "PrintToChat": true,
-        "ChatTitle": "%title%: %target.name%"
+        "ChatTitle": "%title%"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each token",
+        "Collection": "ids",
+        "ItemName": "id",
+        "Do": [
+          {
+            "Type": "Find",
+            "Data": {
+              "Label": "The token",
+              "What": "tokens",
+              "Id": "%id%",
+              "AllMaps": true,
+              "First": true,
+              "Output": "target"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Where its HP is",
+              "Output": "",
+              "Script": "var t = vars.target;\nreturn {\n  hpOf: t.cardId || t.id,\n  hpName: t.cardId ? vars.hpProperty : \"bar1_value\",\n  maxName: t.cardId ? String(vars.maxHpProperty || \"\").trim() || \"-\" : \"bar1_max\"\n};"
+            }
+          },
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Its HP",
+              "Operation": "Get",
+              "ParentId": "%hpOf%",
+              "PropertyName": "%hpName%",
+              "DefaultValue": "",
+              "Output": "hp"
+            }
+          },
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Its maximum",
+              "Operation": "Get",
+              "ParentId": "%hpOf%",
+              "PropertyName": "%maxName%",
+              "DefaultValue": "",
+              "Output": "maxHp"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "The change",
+              "Output": "",
+              "Script": "var isNumber = function (v) { return /^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(String(v)); };\nvar amount = Number(vars.rolled) || 0;\nreturn {\n  hasHp: isNumber(vars.hp) ? \"yes\" : \"no\",\n  change: vars.effect === \"heal\" ? amount : -amount,\n  limit: vars.effect === \"heal\" && isNumber(vars.maxHp) ? String(vars.maxHp).trim() : \"\"\n};"
+            }
+          },
+          {
+            "Type": "If",
+            "Data": {
+              "Label": "Only when it has HP",
+              "Condition": "'%hasHp%' = 'yes'",
+              "Then": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Change its HP",
+                    "Operation": "Change",
+                    "ParentId": "%hpOf%",
+                    "PropertyName": "%hpName%",
+                    "Amount": "%change%",
+                    "Min": "0",
+                    "Max": "%limit%"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "For the chat",
+                    "Output": "",
+                    "Script": "var t = vars.target;\nvar c = Number(vars.change);\nvar line = t.name + \" \" + (c < 0 ? \"−\" + -c : \"+\" + c);\nreturn t.hidden ? { gmLines: vars.gmLines.concat([line]) } : { lines: vars.lines.concat([line]) };"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     },
     {
       "Type": "RunScript",
       "Data": {
-        "Label": "Damage or healing, and where its HP is",
+        "Label": "What happened",
         "Output": "",
-        "Script": "var t = vars.target;\nvar amount = Number(vars.rolled) || 0;\nreturn {\n  change: vars.effect === \"heal\" ? amount : -amount,\n  hpOf: t.cardId || t.id,\n  hpName: t.cardId ? vars.hpProperty : \"bar1_value\"\n};"
+        "Script": "return { summary: vars.lines.join(\", \"), tell: vars.lines.length ? \"yes\" : \"no\",\n  gmSummary: vars.gmLines.join(\", \"), tellGm: vars.gmLines.length ? \"yes\" : \"no\" };"
       }
     },
     {
-      "Type": "Property",
+      "Type": "If",
       "Data": {
-        "Label": "Change its HP",
-        "Operation": "Change",
-        "ParentId": "%hpOf%",
-        "PropertyName": "%hpName%",
-        "Amount": "%change%",
-        "Min": "0"
+        "Label": "Anyone to tell about",
+        "Condition": "'%tell%' = 'yes'",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Tell everyone",
+              "Template": "Text",
+              "Title": "%title%",
+              "Message": "%summary%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Hidden tokens",
+        "Condition": "'%tellGm%' = 'yes'",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Tell the GM",
+              "Template": "Text",
+              "Title": "%title% (hidden)",
+              "Message": "%gmSummary%",
+              "Player": "%gmId%"
+            }
+          }
+        ]
       }
     }
   ]

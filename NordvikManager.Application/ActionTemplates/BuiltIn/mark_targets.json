@@ -2,12 +2,13 @@
   "key": "mark_targets",
   "name": "Mark picked targets",
   "category": "combat",
-  "description": "The player picks tokens on the map and each gets a property, for example 'blessed'. The chat says who.",
+  "description": "The player picks tokens on the map and each gets a property, for example 'blessed'; picking one that has it takes it off. The chat says who.",
   "forPlayers": true,
   "start": [
     "toolbar",
     "mapMenu",
-    "chatCommand"
+    "chatCommand",
+    "manual"
   ],
   "command": "bless",
   "settings": [
@@ -29,7 +30,8 @@
       "key": "markName",
       "label": "Property to set",
       "type": "text",
-      "default": "blessed"
+      "default": "blessed",
+      "help": "Picking a token that already has it takes it off, e.g. when the spell ends."
     },
     {
       "key": "markValue",
@@ -44,8 +46,16 @@
       "Data": {
         "Label": "Who it is for",
         "Max": "%maxTargets%",
-        "Message": "%title%: pick up to %maxTargets%",
+        "Message": "%title%: pick up to %maxTargets% (one that has it loses it)",
         "Output": "targets"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Get ready",
+        "Output": "",
+        "Script": "return { on: [], off: [] };"
       }
     },
     {
@@ -58,11 +68,66 @@
           {
             "Type": "Property",
             "Data": {
-              "Label": "Mark it",
-              "Operation": "Set",
+              "Label": "Has it already",
+              "Operation": "Get",
               "ParentId": "%target.id%",
               "PropertyName": "%markName%",
-              "PropertyValue": "%markValue%"
+              "DefaultValue": "",
+              "Output": "had"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Does it",
+              "Output": "",
+              "Script": "return { has: String(vars.had) !== \"\" ? \"yes\" : \"no\" };"
+            }
+          },
+          {
+            "Type": "If",
+            "Data": {
+              "Label": "It has it",
+              "Condition": "'%has%' = 'yes'",
+              "Then": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Take it off",
+                    "Operation": "Delete",
+                    "ParentId": "%target.id%",
+                    "PropertyName": "%markName%"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Ended on",
+                    "Output": "",
+                    "Script": "return { off: vars.off.concat([vars.target.name]) };"
+                  }
+                }
+              ],
+              "Else": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Mark it",
+                    "Operation": "Set",
+                    "ParentId": "%target.id%",
+                    "PropertyName": "%markName%",
+                    "PropertyValue": "%markValue%"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Now on",
+                    "Output": "",
+                    "Script": "return { on: vars.on.concat([vars.target.name]) };"
+                  }
+                }
+              ]
             }
           }
         ]
@@ -73,7 +138,7 @@
       "Data": {
         "Label": "Their names",
         "Output": "",
-        "Script": "return { names: vars.targets.map(function (t) { return t.name; }).join(\", \") };"
+        "Script": "var said = [];\nif (vars.on.length) said.push(vars.playerName + \": \" + vars.title + \" on \" + vars.on.join(\", \"));\nif (vars.off.length) said.push(vars.title + \" ends on \" + vars.off.join(\", \"));\nreturn { names: said.join(\". \") };"
       }
     },
     {
@@ -82,7 +147,7 @@
         "Label": "Announce",
         "Template": "Text",
         "Title": "%title%",
-        "Message": "%playerName%: %title% on %names%"
+        "Message": "%names%"
       }
     }
   ]

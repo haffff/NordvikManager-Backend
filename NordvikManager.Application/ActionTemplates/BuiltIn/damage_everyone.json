@@ -2,19 +2,46 @@
   "key": "damage_everyone",
   "name": "Damage every token on the map",
   "category": "combat",
-  "description": "Every token on the map you are looking at takes damage, rolled for each one: a storm, poison gas, a collapsing cave.",
+  "description": "Every token on the map you are looking at takes damage: a storm, poison gas, a collapsing cave. One roll for all or one each, only the tokens with a property you choose, and the GM can be asked first. The chat says who was hurt.",
   "start": [
     "toolbar",
     "mapMenu",
-    "chatCommand"
+    "chatCommand",
+    "manual"
   ],
   "command": "hazard",
   "settings": [
     {
+      "key": "title",
+      "label": "What it is called",
+      "type": "text",
+      "default": "Hazard"
+    },
+    {
       "key": "damageDice",
-      "label": "Damage to each",
+      "label": "Damage",
       "type": "dice",
       "default": "1d6"
+    },
+    {
+      "key": "rollOnce",
+      "label": "One roll for every token",
+      "type": "yesNo",
+      "default": "false",
+      "help": "Off: each token rolls its own."
+    },
+    {
+      "key": "onlyWith",
+      "label": "Only tokens with this property",
+      "type": "text",
+      "default": "",
+      "help": "On the token or its card, e.g. 'monster', to leave the party out. Empty: every token."
+    },
+    {
+      "key": "askGm",
+      "label": "Ask the GM before applying it",
+      "type": "yesNo",
+      "default": "false"
     },
     {
       "key": "hpProperty",
@@ -34,6 +61,69 @@
       }
     },
     {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Get ready",
+        "Output": "",
+        "Script": "return { plan: [], lines: [], gmLines: [], once: vars.rollOnce === \"true\" ? \"yes\" : \"no\", answer: \"yes\",\n  filter: String(vars.onlyWith || \"\").trim() ? \"yes\" : \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Only some",
+        "Condition": "'%filter%' = 'yes'",
+        "Then": [
+          {
+            "Type": "Find",
+            "Data": {
+              "Label": "Tokens with it",
+              "What": "tokens",
+              "Property": "%onlyWith%",
+              "Output": "ownTokens"
+            }
+          },
+          {
+            "Type": "Find",
+            "Data": {
+              "Label": "Cards with it",
+              "What": "cards",
+              "Property": "%onlyWith%",
+              "Output": "cards"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Those tokens",
+              "Output": "",
+              "Script": "var ids = vars.ownTokens.map(function (t) { return t.id; });\nvar cards = vars.cards.map(function (c) { return c.id; });\nreturn { tokens: vars.tokens.filter(function (t) { return ids.indexOf(t.id) >= 0 || (t.cardId && cards.indexOf(t.cardId) >= 0); }) };"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "One roll for all",
+        "Condition": "'%once%' = 'yes'",
+        "Then": [
+          {
+            "Type": "RollDice",
+            "Data": {
+              "Label": "Damage",
+              "DiceString": "%damageDice%",
+              "OutputVariable": "shared",
+              "SimpleOutput": true,
+              "PrintToChat": true,
+              "ChatTitle": "%title%"
+            }
+          }
+        ]
+      }
+    },
+    {
       "Type": "ForEach",
       "Data": {
         "Label": "Each token",
@@ -41,29 +131,85 @@
         "ItemName": "target",
         "Do": [
           {
-            "Type": "RollDice",
+            "Type": "If",
             "Data": {
-              "Label": "Damage",
-              "DiceString": "%damageDice%",
-              "OutputVariable": "damage",
-              "SimpleOutput": true
+              "Label": "Its own roll",
+              "Condition": "'%once%' = 'no'",
+              "Then": [
+                {
+                  "Type": "RollDice",
+                  "Data": {
+                    "Label": "Damage",
+                    "DiceString": "%damageDice%",
+                    "OutputVariable": "rolled",
+                    "SimpleOutput": true
+                  }
+                }
+              ]
             }
           },
           {
             "Type": "RunScript",
             "Data": {
-              "Label": "Where its HP is",
+              "Label": "Its damage, and where its HP is",
               "Output": "",
-              "Script": "var t = vars.target;\nreturn t.cardId ? { hpOf: t.cardId, hpName: vars.hpProperty } : { hpOf: t.id, hpName: \"bar1_value\" };"
+              "Script": "var t = vars.target;\nvar damage = Number(vars.once === \"yes\" ? vars.shared : vars.rolled) || 0;\nreturn { plan: vars.plan.concat([{ name: t.name, hidden: !!t.hidden, damage: damage,\n  hpOf: t.cardId || t.id, hpName: t.cardId ? vars.hpProperty : \"bar1_value\" }]) };"
             }
-          },
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "What was rolled",
+        "Output": "",
+        "Script": "return { report: vars.plan.map(function (p) { return p.name + \" \" + p.damage; }).join(\", \") || \"nobody\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Ask the GM",
+        "Condition": "'%askGm%' = 'true'",
+        "Then": [
+          {
+            "Type": "RequestUserInput",
+            "Data": {
+              "Label": "Full, half or none",
+              "UserID": "%gmId%",
+              "ShowDialog": true,
+              "Options": "yes\nhalf\nno",
+              "StopIfCancelled": false,
+              "Output": "answer",
+              "Message": "%title%: %report%. Apply it?"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Full, half or none",
+        "Output": "",
+        "Script": "var a = String(vars.answer || \"\").toLowerCase();\nreturn { factor: a === \"yes\" ? 1 : a === \"half\" ? 0.5 : 0 };"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each token",
+        "Collection": "plan",
+        "ItemName": "item",
+        "Do": [
           {
             "Type": "Property",
             "Data": {
               "Label": "Its HP",
               "Operation": "Get",
-              "ParentId": "%hpOf%",
-              "PropertyName": "%hpName%",
+              "ParentId": "%item.hpOf%",
+              "PropertyName": "%item.hpName%",
               "DefaultValue": "",
               "Output": "hp"
             }
@@ -71,9 +217,9 @@
           {
             "Type": "RunScript",
             "Data": {
-              "Label": "Is it a number",
+              "Label": "How much",
               "Output": "",
-              "Script": "return { hasHp: /^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(String(vars.hp)) ? \"yes\" : \"no\" };"
+              "Script": "return { hasHp: /^\\s*[+-]?(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(String(vars.hp)) ? \"yes\" : \"no\", amount: Math.floor(vars.item.damage * vars.factor) };"
             }
           },
           {
@@ -87,13 +233,66 @@
                   "Data": {
                     "Label": "Lower it",
                     "Operation": "Change",
-                    "ParentId": "%hpOf%",
-                    "PropertyName": "%hpName%",
-                    "Amount": "-%damage%",
+                    "ParentId": "%item.hpOf%",
+                    "PropertyName": "%item.hpName%",
+                    "Amount": "-%amount%",
                     "Min": "0"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "For the chat",
+                    "Output": "",
+                    "Script": "var i = vars.item;\nvar line = i.name + \" −\" + vars.amount;\nreturn i.hidden ? { gmLines: vars.gmLines.concat([line]) } : { lines: vars.lines.concat([line]) };"
                   }
                 }
               ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "What happened",
+        "Output": "",
+        "Script": "return { summary: vars.factor === 0 ? \"No damage.\" : vars.lines.join(\", \") || (vars.gmLines.length ? \"\" : \"Nobody was hurt.\"),\n  gmSummary: vars.gmLines.join(\", \"), tell: vars.factor === 0 || vars.lines.length || !vars.gmLines.length ? \"yes\" : \"no\", tellGm: vars.factor > 0 && vars.gmLines.length ? \"yes\" : \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Anything for everyone",
+        "Condition": "'%tell%' = 'yes'",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Tell everyone",
+              "Template": "Text",
+              "Title": "%title%",
+              "Message": "%summary%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Hidden tokens",
+        "Condition": "'%tellGm%' = 'yes'",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Tell the GM",
+              "Template": "Text",
+              "Title": "%title% (hidden)",
+              "Message": "%gmSummary%",
+              "Player": "%gmId%"
             }
           }
         ]

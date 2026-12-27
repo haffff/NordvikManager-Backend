@@ -2,12 +2,14 @@
   "key": "area_damage",
   "name": "Area damage",
   "category": "combat",
-  "description": "The player aims an area on the map, damage is rolled, and the tokens in it lose hit points. The GM can be asked first: full, half or none.",
+  "description": "The player aims an area on the map: a circle (Fireball), a square (Thunderwave), a line (Lightning Bolt) or a cone (Burning Hands). Damage is rolled and the tokens in it lose hit points. The GM can be asked first: full, half or none.",
   "forPlayers": true,
   "start": [
     "mapMenu",
+    "tokenMenu",
     "toolbar",
-    "chatCommand"
+    "chatCommand",
+    "manual"
   ],
   "command": "fireball",
   "settings": [
@@ -24,12 +26,35 @@
       "default": "8d6"
     },
     {
+      "key": "shape",
+      "label": "Shape",
+      "type": "choice",
+      "default": "circle",
+      "options": [
+        "circle",
+        "square",
+        "line",
+        "cone"
+      ],
+      "help": "A line or cone starts at the caster: the token that was right-clicked, or one the player picks first."
+    },
+    {
       "key": "radius",
-      "label": "Radius (squares)",
+      "label": "Size (squares)",
       "type": "number",
       "default": "4",
       "min": 0.5,
-      "max": 100
+      "max": 100,
+      "help": "Circle: its radius. Square: its side. Line or cone: its length."
+    },
+    {
+      "key": "lineWidth",
+      "label": "Line width (squares)",
+      "type": "number",
+      "default": "1",
+      "min": 0.5,
+      "max": 100,
+      "help": "Only for a line."
     },
     {
       "key": "askGm",
@@ -47,14 +72,61 @@
   ],
   "content": [
     {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "The shape",
+        "Output": "",
+        "Script": "var shape = String(vars.shape || \"circle\");\nvar size = Number(vars.radius) || 1;\nvar aimed = shape === \"line\" || shape === \"cone\";\nreturn {\n  areaShape: shape === \"square\" ? \"rect\" : shape,\n  areaWidth: shape === \"line\" ? (Number(vars.lineWidth) || 1) : size,\n  areaHeight: size,\n  snap: aimed ? \"none\" : \"corner\",\n  caster: aimed && vars.elementId ? vars.elementId : \"\",\n  needCaster: aimed && !vars.elementId ? \"yes\" : \"no\"\n};"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "A line or cone needs where it starts",
+        "Condition": "'%needCaster%' = 'yes'",
+        "Then": [
+          {
+            "Type": "RequestTargets",
+            "Data": {
+              "Label": "The caster",
+              "Message": "%title%: who does it come from?",
+              "Min": "1",
+              "Max": "1",
+              "StopIfCancelled": true,
+              "Output": "casters"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Its id",
+              "Output": "",
+              "Script": "return { caster: vars.casters[0].id };"
+            }
+          }
+        ]
+      }
+    },
+    {
       "Type": "RequestPoint",
       "Data": {
         "Label": "Aim",
-        "Message": "Where does it go off?",
-        "Shape": "circle",
+        "Message": "Where does it go?",
+        "Shape": "%areaShape%",
         "Radius": "%radius%",
-        "SnapToGrid": "corner",
-        "Output": "point"
+        "SnapToGrid": "%snap%",
+        "Output": "point",
+        "Width": "%areaWidth%",
+        "Height": "%areaHeight%",
+        "From": "%caster%"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Where the area is",
+        "Output": "",
+        "Script": "// A line or cone starts at the caster, who is not in it; a circle or square is around the point.\nvar p = vars.point;\nreturn { origin: p.from ? vars.caster : { x: p.x, y: p.y } };"
       }
     },
     {
@@ -62,8 +134,12 @@
       "Data": {
         "Label": "Tokens in the area",
         "What": "tokens",
-        "Near": "%point%",
+        "Near": "%origin%",
         "Radius": "%radius%",
+        "Shape": "%areaShape%",
+        "Width": "%areaWidth%",
+        "Height": "%areaHeight%",
+        "Toward": "%point%",
         "Output": "hit"
       }
     },
@@ -71,9 +147,12 @@
       "Type": "ShowMarker",
       "Data": {
         "Label": "Show the area while this runs",
-        "Shape": "circle",
-        "At": "%point%",
+        "Shape": "%areaShape%",
+        "At": "%origin%",
         "Radius": "%radius%",
+        "Width": "%areaWidth%",
+        "Height": "%areaHeight%",
+        "Toward": "%point%",
         "UntilActionEnds": true
       }
     },

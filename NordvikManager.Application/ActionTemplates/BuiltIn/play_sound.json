@@ -1,8 +1,8 @@
 {
   "key": "play_sound",
-  "name": "Play a sound",
+  "name": "Play a sound or music",
   "category": "sound",
-  "description": "A button or chat command that plays one sound for everyone.",
+  "description": "A button or chat command that plays a sound for everyone, or a playlist. Music stops when it is used again while it plays.",
   "start": [
     "toolbar",
     "chatCommand",
@@ -11,19 +11,158 @@
   "command": "sfx",
   "settings": [
     {
+      "key": "what",
+      "label": "What it plays",
+      "type": "choice",
+      "default": "sound",
+      "options": [
+        "sound",
+        "music"
+      ]
+    },
+    {
       "key": "sound",
       "label": "Sound",
       "type": "sound",
-      "required": true
+      "help": "When it plays a sound."
+    },
+    {
+      "key": "music",
+      "label": "Music",
+      "type": "playlist",
+      "help": "When it plays music. Used again while it plays, it stops it."
+    },
+    {
+      "key": "stopOther",
+      "label": "Stop other music first",
+      "type": "yesNo",
+      "default": "true",
+      "help": "When it plays music."
     }
   ],
   "content": [
     {
-      "Type": "Sound",
+      "Type": "RunScript",
       "Data": {
-        "Label": "Play it",
-        "Operation": "Play",
-        "ResourceId": "%sound%"
+        "Label": "What is filled in",
+        "Output": "",
+        "Script": "return { isMusic: vars.what === \"music\" ? \"yes\" : \"no\", ready: (vars.what === \"music\" ? vars.music : vars.sound) ? \"yes\" : \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Nothing picked",
+        "Condition": "'%ready%' = 'no'",
+        "Then": [
+          {
+            "Type": "Exit",
+            "Data": {
+              "Label": "Stop",
+              "Message": "Pick the sound or the music under the action's settings."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Music",
+        "Condition": "'%isMusic%' = 'yes'",
+        "Then": [
+          {
+            "Type": "Find",
+            "Data": {
+              "Label": "Is it playing",
+              "What": "playlists",
+              "Id": "%music%",
+              "State": "playing",
+              "Output": "playingNow"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Playing or not",
+              "Output": "",
+              "Script": "return { playing: vars.playingNow.length ? \"yes\" : \"no\" };"
+            }
+          },
+          {
+            "Type": "If",
+            "Data": {
+              "Label": "Playing",
+              "Condition": "'%playing%' = 'yes'",
+              "Then": [
+                {
+                  "Type": "Playlist",
+                  "Data": {
+                    "Label": "Stop it",
+                    "Operation": "Stop",
+                    "PlaylistId": "%music%"
+                  }
+                }
+              ],
+              "Else": [
+                {
+                  "Type": "If",
+                  "Data": {
+                    "Label": "Other music stops",
+                    "Condition": "'%stopOther%' = 'true'",
+                    "Then": [
+                      {
+                        "Type": "Find",
+                        "Data": {
+                          "Label": "What is playing",
+                          "What": "playlists",
+                          "State": "active",
+                          "Output": "others"
+                        }
+                      },
+                      {
+                        "Type": "ForEach",
+                        "Data": {
+                          "Label": "Each",
+                          "Collection": "others",
+                          "ItemName": "old",
+                          "Do": [
+                            {
+                              "Type": "Playlist",
+                              "Data": {
+                                "Label": "Stop it",
+                                "Operation": "Stop",
+                                "PlaylistId": "%old.id%"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Type": "Playlist",
+                  "Data": {
+                    "Label": "Play it",
+                    "Operation": "Play",
+                    "PlaylistId": "%music%"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Else": [
+          {
+            "Type": "Sound",
+            "Data": {
+              "Label": "Play it",
+              "Operation": "Play",
+              "ResourceId": "%sound%"
+            }
+          }
+        ]
       }
     }
   ]

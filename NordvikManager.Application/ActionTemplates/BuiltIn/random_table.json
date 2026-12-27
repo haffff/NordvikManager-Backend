@@ -2,10 +2,11 @@
   "key": "random_table",
   "name": "Roll on a table",
   "category": "dice",
-  "description": "Picks a random line from your list: rumours, loot, weather, wild magic. Show it to everyone or only to the GM.",
+  "description": "Picks a random line from your list: rumours, loot, weather, wild magic. A line can be likelier than others. Show it to everyone or only to the GM; the chat says who rolled.",
   "start": [
     "chatCommand",
-    "toolbar"
+    "toolbar",
+    "manual"
   ],
   "command": "table",
   "settings": [
@@ -19,7 +20,8 @@
       "key": "lines",
       "label": "One result per line",
       "type": "longText",
-      "default": "The mill is haunted.\nThe baker owes a dragon money.\nSomeone moves the gravestones at night."
+      "default": "The mill is haunted.\nThe baker owes a dragon money.\nSomeone moves the gravestones at night.",
+      "help": "Start a line with a number and ':' to make it that many times as likely, e.g. '3: Nothing happens.'"
     },
     {
       "key": "gmOnly",
@@ -34,7 +36,7 @@
       "Data": {
         "Label": "The lines",
         "Output": "",
-        "Script": "var list = String(vars.lines).split(\"\\n\").map(function (x) { return x.trim(); }).filter(function (x) { return x; });\nreturn { list: list, count: list.length, reader: vars.gmOnly === \"true\" ? vars.gmId : \"\" };"
+        "Script": "var list = [];\nvar total = 0;\nString(vars.lines).split(\"\\n\").forEach(function (x) {\n  x = x.trim();\n  if (!x) return;\n  var m = /^(\\d+)\\s*:\\s*(.+)$/.exec(x);\n  var weight = m ? Number(m[1]) : 1;\n  if (weight <= 0) return;\n  list.push({ text: m ? m[2] : x, weight: weight });\n  total += weight;\n});\nreturn { list: list, count: total, reader: vars.gmOnly === \"true\" ? vars.gmId : \"\" };"
       }
     },
     {
@@ -67,7 +69,7 @@
       "Data": {
         "Label": "The picked line",
         "Output": "",
-        "Script": "return { result: vars.list[Number(vars.pick) - 1] };"
+        "Script": "var left = Number(vars.pick);\nfor (var i = 0; i < vars.list.length; i++) {\n  left -= vars.list[i].weight;\n  if (left <= 0) return { result: vars.list[i].text };\n}\nreturn { result: vars.list[vars.list.length - 1].text };"
       }
     },
     {
@@ -75,7 +77,7 @@
       "Data": {
         "Label": "Show it",
         "Template": "Text",
-        "Title": "%title%",
+        "Title": "%playerName%: %title%",
         "Message": "%result%",
         "Player": "%reader%"
       }

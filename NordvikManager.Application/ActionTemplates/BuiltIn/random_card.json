@@ -2,10 +2,13 @@
   "key": "random_card",
   "name": "Random card on the map",
   "category": "maps",
-  "description": "Right-click the map to place a copy of a random card, such as a random monster. It picks from the cards that have a property you choose.",
+  "description": "Places a copy of a random card on the map, such as a random monster: right-click where it goes, or use the chat command and click the map. It picks from the cards that have a property you choose.",
   "start": [
-    "mapMenu"
+    "mapMenu",
+    "chatCommand",
+    "manual"
   ],
+  "command": "randomcard",
   "settings": [
     {
       "key": "poolProperty",
@@ -58,6 +61,33 @@
       }
     },
     {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Was the map clicked",
+        "Output": "",
+        "Script": "return vars.position ? { at: vars.position, clicked: \"yes\" } : { clicked: \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Map not clicked",
+        "Condition": "'%clicked%' = 'no'",
+        "Then": [
+          {
+            "Type": "RequestPoint",
+            "Data": {
+              "Label": "Where it goes",
+              "Message": "Where does the card go?",
+              "Shape": "none",
+              "StopIfCancelled": true,
+              "Output": "at"
+            }
+          }
+        ]
+      }
+    },
+    {
       "Type": "RollDice",
       "Data": {
         "Label": "Pick one",
@@ -94,14 +124,13 @@
       }
     },
     {
-      "Type": "ClientCommand",
+      "Type": "SpawnToken",
       "Data": {
-        "Label": "Its token where the map was clicked",
-        "Operation": "Run",
-        "Panel": "BattleMap_token",
-        "Command": "CreateToken",
-        "Player": "%playerId%",
-        "Data": "{\"contextId\": \"%battleMapId%\", \"cardId\": \"%copy%\", \"position\": %position%}"
+        "Label": "Its token there",
+        "CardId": "%copy%",
+        "X": "%at.x%",
+        "Y": "%at.y%",
+        "Output": "token"
       }
     }
   ]
