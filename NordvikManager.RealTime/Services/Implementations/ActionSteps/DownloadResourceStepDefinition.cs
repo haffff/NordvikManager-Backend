@@ -19,7 +19,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Download Resource";
         public string Value => "DownloadResource";
         public IReadOnlyList<string> Keywords => new[] { "download", "image", "file", "fetch", "url", "web" };
-        public string Category => "Network";
+        public string Category => StepCategories.Advanced;
         public string Description => "Downloads a URL (e.g. an image) and saves it as a game resource. A protected property can be sent as the Bearer token; it is never returned.";
         public string? Summary => "Download {TargetUrl} → resource {Key}[ → {Output}]";
         public Type DataType => typeof(DownloadResourceStepData);

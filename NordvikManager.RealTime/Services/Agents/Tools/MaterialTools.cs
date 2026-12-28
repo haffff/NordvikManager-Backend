@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using NordvikManager.Application.Commands.Resources;
 using NordvikManager.Application.Commands.Resoures;
 using NordvikManager.Application.Extension;
+using NordvikManager.Application.Services;
 using NordvikManager.Domain.Enums;
 
 namespace NordvikManager.Services.Agents.Tools
@@ -51,7 +52,7 @@ namespace NordvikManager.Services.Agents.Tools
 
             var matching = resources
                 .Where(r => inFolder(r.Id))
-                .Where(r => kind == "any" || AgentMaterials.KindOf(r.MimeType, r.Key ?? r.Name) == kind)
+                .Where(r => kind == "any" || MaterialKinds.KindOf(r.MimeType, r.Key ?? r.Name) == kind)
                 .Where(r => string.IsNullOrEmpty(search)
                     || (r.Name?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
                     || (r.Key?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))
@@ -66,7 +67,7 @@ namespace NordvikManager.Services.Agents.Tools
                     id = r.Id,
                     key = r.Key,
                     name = r.Name,
-                    type = AgentMaterials.KindOf(r.MimeType, r.Key ?? r.Name),
+                    type = MaterialKinds.KindOf(r.MimeType, r.Key ?? r.Name),
                     folder = folders.Of(r.Id),
                     owner = r.PlayerName,
                 }),
@@ -108,7 +109,7 @@ namespace NordvikManager.Services.Agents.Tools
             if (bytes == null)
                 throw new AgentToolException($"No material {(id != null ? $"with id '{id}'" : $"with key '{key}'")} in this game.");
 
-            var kind = AgentMaterials.KindOf(mimeType.GetDescriptionValue(), key);
+            var kind = MaterialKinds.KindOf(mimeType.GetDescriptionValue(), key);
             if (kind is "image" or "audio" or "video" || mimeType == MimeType.PDF)
                 throw new AgentToolException($"That material is {(kind == "other" ? "a PDF" : $"a {kind} file")}: only text can be read.");
             var text = AgentMaterials.AsText(bytes)
@@ -134,27 +135,6 @@ namespace NordvikManager.Services.Agents.Tools
     internal static class AgentMaterials
     {
         public static readonly string[] Kinds = { "any", "json", "text", "image", "audio", "video" };
-
-        /// <summary>
-        /// A material's kind from its MIME type ("application/json" → json, "image/png" → image),
-        /// else from its name's extension (a file stored without a type).
-        /// </summary>
-        public static string KindOf(string? mimeType, string? name = null)
-        {
-            var type = (mimeType ?? string.Empty).ToLowerInvariant();
-            if (type.Contains("json")) return "json";
-            if (type.StartsWith("image/")) return "image";
-            if (type.StartsWith("audio/")) return "audio";
-            if (type.StartsWith("video/")) return "video";
-            if (type.StartsWith("text/")) return "text";
-            var extension = System.IO.Path.GetExtension(name ?? string.Empty).ToLowerInvariant();
-            return extension switch
-            {
-                ".json" => "json",
-                ".txt" or ".md" or ".html" or ".htm" or ".css" or ".js" or ".csv" or ".svg" => "text",
-                _ => "other",
-            };
-        }
 
         /// <summary>The bytes as UTF-8 text, or null when they aren't text.</summary>
         public static string? AsText(byte[] bytes)

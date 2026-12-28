@@ -22,7 +22,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Layout";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "layout", "panels", "arrangement", "battle mode", "combat layout", "switch layout", "default layout" };
-        public string Category => "Client";
+        public string Category => StepCategories.Screen;
         public string Description => "Creates a layout (an arrangement of panels) from a preset or a spec, switches everyone to one now, " +
             "makes one the layout players get on joining (or one player's own), or deletes one. It runs as the game itself.";
         public string? Summary => "{Operation} layout[ {Name}][ {LayoutId}][ for {PlayerId}][ → {Output}]";

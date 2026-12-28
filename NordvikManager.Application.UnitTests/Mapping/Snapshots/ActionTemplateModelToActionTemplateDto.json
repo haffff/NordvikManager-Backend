@@ -1,0 +1,57 @@
+{
+  "emptyCollections": {
+    "AddonKey": null,
+    "AddonName": null,
+    "AddonNetwork": null,
+    "Category": "text5",
+    "Command": "text9",
+    "Content": "text12",
+    "Description": "text6",
+    "ForPlayers": true,
+    "From": "",
+    "Hook": 1,
+    "Id": "00000000-0000-0000-0000-000000000002",
+    "Key": "text3",
+    "Name": "text4",
+    "Settings": "text7",
+    "Start": [
+      "text8"
+    ]
+  },
+  "filled": {
+    "AddonKey": null,
+    "AddonName": null,
+    "AddonNetwork": null,
+    "Category": "text5",
+    "Command": "text9",
+    "Content": "text12",
+    "Description": "text6",
+    "ForPlayers": true,
+    "From": "",
+    "Hook": 1,
+    "Id": "00000000-0000-0000-0000-000000000002",
+    "Key": "text3",
+    "Name": "text4",
+    "Settings": "text7",
+    "Start": [
+      "text8"
+    ]
+  },
+  "fresh": {
+    "AddonKey": null,
+    "AddonName": null,
+    "AddonNetwork": null,
+    "Category": null,
+    "Command": null,
+    "Content": null,
+    "Description": null,
+    "ForPlayers": false,
+    "From": "",
+    "Hook": 0,
+    "Id": "00000000-0000-0000-0000-000000000000",
+    "Key": null,
+    "Name": null,
+    "Settings": null,
+    "Start": []
+  }
+}

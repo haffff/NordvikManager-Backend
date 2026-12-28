@@ -33,6 +33,7 @@ namespace NordvikManager.Application.UnitTests.Mapping
             (typeof(BattleMapDto), typeof(BattleMapModel)), (typeof(BattleMapModel), typeof(BattleMapDto)),
             (typeof(CardModel), typeof(CardDto)), (typeof(CardDto), typeof(CardModel)),
             (typeof(ActionModel), typeof(ActionDto)), (typeof(ActionDto), typeof(ActionModel)),
+            (typeof(ActionTemplateModel), typeof(ActionTemplateDto)),
             (typeof(AddonModel), typeof(AddonDto)), (typeof(AddonDto), typeof(AddonModel)),
             (typeof(ResourceModel), typeof(ResourceDTO)), (typeof(ResourceDTO), typeof(ResourceModel)),
             (typeof(PlaylistModel), typeof(PlaylistDTO)),

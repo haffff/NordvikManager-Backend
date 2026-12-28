@@ -26,7 +26,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Request Point";
         public string Value => "RequestPoint";
         public IReadOnlyList<string> Keywords => new[] { "point", "where", "aim", "area", "place", "position", "click the map", "spell", "cone", "line" };
-        public string Category => "Control Flow";
+        public string Category => StepCategories.Ask;
         public string Description => "Asks a player to point at a place on the map (e.g. where a Fireball goes off, or which way Burning Hands " +
             "goes) and waits. The area follows the cursor for everyone to see, and tokens it covers glow. Cancelling stops the action " +
             "unless Stop If Cancelled is off.";

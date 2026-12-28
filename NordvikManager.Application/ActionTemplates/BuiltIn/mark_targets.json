@@ -1,0 +1,154 @@
+{
+  "key": "mark_targets",
+  "name": "Mark picked targets",
+  "category": "combat",
+  "description": "The player picks tokens on the map and each gets a property, for example 'blessed'; picking one that has it takes it off. The chat says who.",
+  "forPlayers": true,
+  "start": [
+    "toolbar",
+    "mapMenu",
+    "chatCommand",
+    "manual"
+  ],
+  "command": "bless",
+  "settings": [
+    {
+      "key": "title",
+      "label": "What it is called",
+      "type": "text",
+      "default": "Bless"
+    },
+    {
+      "key": "maxTargets",
+      "label": "How many targets at most",
+      "type": "number",
+      "default": "3",
+      "min": 1,
+      "max": 50
+    },
+    {
+      "key": "markName",
+      "label": "Property to set",
+      "type": "text",
+      "default": "blessed",
+      "help": "Picking a token that already has it takes it off, e.g. when the spell ends."
+    },
+    {
+      "key": "markValue",
+      "label": "Its value",
+      "type": "text",
+      "default": "true"
+    }
+  ],
+  "content": [
+    {
+      "Type": "RequestTargets",
+      "Data": {
+        "Label": "Who it is for",
+        "Max": "%maxTargets%",
+        "Message": "%title%: pick up to %maxTargets% (one that has it loses it)",
+        "Output": "targets"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Get ready",
+        "Output": "",
+        "Script": "return { on: [], off: [] };"
+      }
+    },
+    {
+      "Type": "ForEach",
+      "Data": {
+        "Label": "Each target",
+        "Collection": "targets",
+        "ItemName": "target",
+        "Do": [
+          {
+            "Type": "Property",
+            "Data": {
+              "Label": "Has it already",
+              "Operation": "Get",
+              "ParentId": "%target.id%",
+              "PropertyName": "%markName%",
+              "DefaultValue": "",
+              "Output": "had"
+            }
+          },
+          {
+            "Type": "RunScript",
+            "Data": {
+              "Label": "Does it",
+              "Output": "",
+              "Script": "return { has: String(vars.had) !== \"\" ? \"yes\" : \"no\" };"
+            }
+          },
+          {
+            "Type": "If",
+            "Data": {
+              "Label": "It has it",
+              "Condition": "'%has%' = 'yes'",
+              "Then": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Take it off",
+                    "Operation": "Delete",
+                    "ParentId": "%target.id%",
+                    "PropertyName": "%markName%"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Ended on",
+                    "Output": "",
+                    "Script": "return { off: vars.off.concat([vars.target.name]) };"
+                  }
+                }
+              ],
+              "Else": [
+                {
+                  "Type": "Property",
+                  "Data": {
+                    "Label": "Mark it",
+                    "Operation": "Set",
+                    "ParentId": "%target.id%",
+                    "PropertyName": "%markName%",
+                    "PropertyValue": "%markValue%"
+                  }
+                },
+                {
+                  "Type": "RunScript",
+                  "Data": {
+                    "Label": "Now on",
+                    "Output": "",
+                    "Script": "return { on: vars.on.concat([vars.target.name]) };"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Their names",
+        "Output": "",
+        "Script": "var said = [];\nif (vars.on.length) said.push(vars.playerName + \": \" + vars.title + \" on \" + vars.on.join(\", \"));\nif (vars.off.length) said.push(vars.title + \" ends on \" + vars.off.join(\", \"));\nreturn { names: said.join(\". \") };"
+      }
+    },
+    {
+      "Type": "SendChat",
+      "Data": {
+        "Label": "Announce",
+        "Template": "Text",
+        "Title": "%title%",
+        "Message": "%names%"
+      }
+    }
+  ]
+}

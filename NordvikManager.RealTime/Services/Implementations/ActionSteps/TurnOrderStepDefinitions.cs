@@ -30,7 +30,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Turn Order";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "initiative", "turn", "round", "combat", "next turn", "previous turn", "sort", "reset", "clear" };
-        public string Category => "Turn order";
+        public string Category => StepCategories.TurnOrder;
         public string Description => "Adds a token (or a free entry, by name) to a map's turn order (the first entry starts round 1), removes one " +
             "(if it was its turn, the turn passes on), sets or clears an entry's initiative, passes the turn on or back, sorts by initiative " +
             "(highest first; entries without one go last), starts round 1 again or clears it, or reads it (hidden entries too) into a variable.";

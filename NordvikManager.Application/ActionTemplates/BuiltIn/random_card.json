@@ -1,0 +1,137 @@
+{
+  "key": "random_card",
+  "name": "Random card on the map",
+  "category": "maps",
+  "description": "Places a copy of a random card on the map, such as a random monster: right-click where it goes, or use the chat command and click the map. It picks from the cards that have a property you choose.",
+  "start": [
+    "mapMenu",
+    "chatCommand",
+    "manual"
+  ],
+  "command": "randomcard",
+  "settings": [
+    {
+      "key": "poolProperty",
+      "label": "Pick from cards with this property",
+      "type": "text",
+      "default": "monster"
+    }
+  ],
+  "content": [
+    {
+      "Type": "Find",
+      "Data": {
+        "Label": "The cards to choose from",
+        "What": "cards",
+        "Property": "%poolProperty%",
+        "Output": "pool"
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "How many",
+        "Output": "",
+        "Script": "return { poolSize: vars.pool.length };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "None to choose from",
+        "Condition": "%poolSize% = 0",
+        "Then": [
+          {
+            "Type": "SendChat",
+            "Data": {
+              "Label": "Say so",
+              "Template": "Text",
+              "Title": "Random card",
+              "Player": "%playerId%",
+              "Message": "No card has the property '%poolProperty%'."
+            }
+          },
+          {
+            "Type": "Exit",
+            "Data": {
+              "Label": "Stop"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "Was the map clicked",
+        "Output": "",
+        "Script": "return vars.position ? { at: vars.position, clicked: \"yes\" } : { clicked: \"no\" };"
+      }
+    },
+    {
+      "Type": "If",
+      "Data": {
+        "Label": "Map not clicked",
+        "Condition": "'%clicked%' = 'no'",
+        "Then": [
+          {
+            "Type": "RequestPoint",
+            "Data": {
+              "Label": "Where it goes",
+              "Message": "Where does the card go?",
+              "Shape": "none",
+              "StopIfCancelled": true,
+              "Output": "at"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "Type": "RollDice",
+      "Data": {
+        "Label": "Pick one",
+        "DiceString": "1d%poolSize%",
+        "OutputVariable": "pick",
+        "SimpleOutput": true
+      }
+    },
+    {
+      "Type": "RunScript",
+      "Data": {
+        "Label": "The picked card",
+        "Output": "",
+        "Script": "return { picked: vars.pool[Number(vars.pick) - 1] };"
+      }
+    },
+    {
+      "Type": "Card",
+      "Data": {
+        "Label": "A copy of it",
+        "Operation": "Create",
+        "Name": "%picked.name%",
+        "TemplateId": "%picked.id%",
+        "Output": "copy"
+      }
+    },
+    {
+      "Type": "Property",
+      "Data": {
+        "Label": "The copy isn't one to pick from",
+        "Operation": "Delete",
+        "ParentId": "%copy%",
+        "PropertyName": "%poolProperty%"
+      }
+    },
+    {
+      "Type": "SpawnToken",
+      "Data": {
+        "Label": "Its token there",
+        "CardId": "%copy%",
+        "X": "%at.x%",
+        "Y": "%at.y%",
+        "Output": "token"
+      }
+    }
+  ]
+}

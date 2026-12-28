@@ -11,7 +11,7 @@ using Xunit;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Argument validation for Card's Delete / DeleteProperty / Delay. Their success paths go
+    // Argument validation for Card's Delete / Property's Delete / Delay. Their success paths go
     // through GameLobby.HandleCommand and aren't exercised here.
     public class UtilityStepDefinitionsTests
     {
@@ -45,10 +45,10 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         }
 
         [Fact]
-        public async Task DeleteProperty_MissingName_Throws()
+        public async Task PropertyDelete_MissingName_Throws()
         {
-            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new DeletePropertyStepDefinition(new NordvikManager.Services.Implementations.PropertyService()),
-                new { ParentId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301", PropertyName = "" }));
+            await Assert.ThrowsAsync<ActionProcessException>(() => Run(new PropertyStepDefinition(null!, new NordvikManager.Services.Implementations.PropertyService()),
+                new { Operation = "Delete", ParentId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301", PropertyName = "" }));
         }
     }
 }

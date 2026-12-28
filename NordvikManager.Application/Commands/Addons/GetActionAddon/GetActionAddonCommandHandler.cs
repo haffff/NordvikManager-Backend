@@ -1,3 +1,4 @@
+﻿using NordvikManager.Application.ActionTemplates;
 using NordvikManager.Application.Generic.Handlers;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Infrastructure.Interfaces;
@@ -15,11 +16,20 @@ namespace NordvikManager.Application.Commands.Addons.GetActionAddon
         {
             await base.Handle(request, cancellationToken);
 
-            // One query, the key only (an addon's actions are its Actions relation).
-            return await dbContext.Addons
+            // The key only (an addon's actions are its Actions relation).
+            var addon = await dbContext.Addons
                 .Where(a => a.Actions!.Any(x => x.Id == request.ActionId))
                 .Select(a => a.Key)
                 .FirstOrDefaultAsync(cancellationToken);
+            if (addon != null)
+                return addon;
+
+            // Made from an addon's template: that addon's network limits it.
+            var source = await dbContext.Actions
+                .Where(a => a.Id == request.ActionId)
+                .Select(a => a.Source)
+                .FirstOrDefaultAsync(cancellationToken);
+            return ActionSource.OfAddon(source)?.AddonKey;
         }
     }
 }

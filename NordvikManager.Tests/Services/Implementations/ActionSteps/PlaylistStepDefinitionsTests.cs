@@ -121,10 +121,10 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         }
 
         [Fact]
-        public void Definition_ExposesAudioCategoryMetadata()
+        public void Definition_ExposesSoundCategoryMetadata()
         {
             Assert.Equal("Playlist", _step.Value);
-            Assert.Equal("Audio", _step.Category);
+            Assert.Equal("Sound", _step.Category);
             Assert.Equal(typeof(PlaylistStepData), _step.DataType);
         }
     }

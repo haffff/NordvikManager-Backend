@@ -46,6 +46,17 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             Alias("UpdateResource", "Material", ("Operation", "Update")),
             Alias("ReadResource", "Material", ("Operation", "Read")),
             Alias("DeleteResource", "Material", ("Operation", "Delete")),
+            Alias("SetProperty", "Property", ("Operation", "Set")),
+            Alias("SetProperties", "Property", ("Operation", "SetMany")),
+            Alias("GetPropertyValue", "Property", ("Operation", "Get")),
+            Alias("DeleteProperty", "Property", ("Operation", "Delete")),
+            Alias("AddPropertyListItem", "PropertyList", ("Operation", "Add")),
+            Alias("UpdatePropertyListItem", "PropertyList", ("Operation", "Update")),
+            Alias("RemovePropertyListItem", "PropertyList", ("Operation", "Remove")),
+            Alias("PlaySound", "Sound", ("Operation", "Play")),
+            Alias("StopSound", "Sound", ("Operation", "Stop")),
+            Alias("RunClientCommand", "ClientCommand", ("Operation", "Run")),
+            Alias("FireClientMediator", "ClientCommand", ("Operation", "Event")) with { Rename = Renames(("Payload", "Data")) },
         };
 
         private static readonly Dictionary<string, StepAlias> ByOld = All.ToDictionary(a => a.Old, StringComparer.Ordinal);

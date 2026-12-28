@@ -175,8 +175,22 @@ namespace NordvikManager.Application.Mapping
         [MapperIgnoreTarget(nameof(ActionDto.GmPermission))]
         private partial ActionDto ToDto(ActionModel source);
 
+        // SourceNetwork is the server's: AddActionCommandHandler copies it from the addon.
         [MapperIgnoreTarget(nameof(ActionModel.Game))]
+        [MapperIgnoreTarget(nameof(ActionModel.SourceNetwork))]
+        [MapperIgnoreSource(nameof(ActionDto.SourceNetwork))]
         private partial ActionModel ToModel(ActionDto source);
+
+        // Action template (where it comes from is filled by GetActionTemplatesCommandHandler)
+        [MapProperty(nameof(ActionTemplateModel.Start), nameof(ActionTemplateDto.Start), Use = nameof(StartsOf))]
+        [MapperIgnoreTarget(nameof(ActionTemplateDto.From))]
+        [MapperIgnoreTarget(nameof(ActionTemplateDto.AddonKey))]
+        [MapperIgnoreTarget(nameof(ActionTemplateDto.AddonName))]
+        [MapperIgnoreTarget(nameof(ActionTemplateDto.AddonNetwork))]
+        private partial ActionTemplateDto ToDto(ActionTemplateModel source);
+
+        private static List<string> StartsOf(string? start) =>
+            (start ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
         // Addon
         [MapperIgnoreTarget(nameof(AddonDto.Permission))]
@@ -186,6 +200,7 @@ namespace NordvikManager.Application.Mapping
         private partial AddonDto ToDto(AddonModel source);
 
         [MapperIgnoreTarget(nameof(AddonModel.InstallHookFired))]
+        [MapperIgnoreTarget(nameof(AddonModel.ActionTemplates))]
         [MapperIgnoreSource(nameof(AddonDto.UsesOutsideConnections))]
         private partial AddonModel ToModel(AddonDto source);
 

@@ -38,7 +38,8 @@ namespace NordvikManager.Services.Implementations
 
         private bool HiddenFor(bool runsGame) => HideTrackNames && !runsGame;
 
-        private Guid? CurrentTrackId =>
+        /// <summary>The track a sequential playlist is at; meaningless in a concurrent one, which plays them all.</summary>
+        public Guid? CurrentTrackId =>
             CurrentTrackIndex >= 0 && CurrentTrackIndex < TrackOrder.Count ? TrackOrder[CurrentTrackIndex] : null;
 
         /// <summary>The names of what is heard now: one track, or all of a concurrent playlist's. None for a player when hidden.</summary>

@@ -1,5 +1,6 @@
 {
   "emptyCollections": {
+    "ActionTemplates": null,
     "Actions": [],
     "Author": "text7",
     "Dependencies": [],
@@ -23,6 +24,7 @@
     "Website": "text8"
   },
   "filled": {
+    "ActionTemplates": null,
     "Actions": [
       {
         "Content": "text72",
@@ -34,7 +36,10 @@
         "IsEnabled": true,
         "Name": "text65",
         "Path": "text66",
-        "Prefix": "text70"
+        "Prefix": "text70",
+        "Settings": "text73",
+        "Source": "text74",
+        "SourceNetwork": null
       }
     ],
     "Author": "text7",
@@ -65,13 +70,13 @@
         "Data": "AQID",
         "Game": null,
         "GameId": "00000000-0000-0000-0000-000000000000",
-        "Id": "00000000-0000-0000-0000-000000000082",
-        "Key": "text79",
+        "Id": "00000000-0000-0000-0000-000000000085",
+        "Key": "text82",
         "MimeType": 4,
-        "Name": "text78",
-        "Path": "text80",
+        "Name": "text81",
+        "Path": "text83",
         "Player": null,
-        "PlayerId": "00000000-0000-0000-0000-000000000086",
+        "PlayerId": "00000000-0000-0000-0000-000000000089",
         "Playlists": [],
         "Storage": 1,
         "ThumbnailData": null,
@@ -119,6 +124,7 @@
     "Website": "text8"
   },
   "fresh": {
+    "ActionTemplates": null,
     "Actions": [],
     "Author": null,
     "Dependencies": null,

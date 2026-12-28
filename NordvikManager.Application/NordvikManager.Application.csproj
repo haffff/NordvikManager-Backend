@@ -29,6 +29,10 @@
 
 
   <ItemGroup>
+    <EmbeddedResource Include="ActionTemplates\BuiltIn\*.json" LogicalName="NordvikManager.ActionTemplates.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="NordvikManager.Application.Tests" />
     <InternalsVisibleTo Include="NordvikManager.Application.UnitTests" />
   </ItemGroup>

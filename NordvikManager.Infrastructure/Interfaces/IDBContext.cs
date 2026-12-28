@@ -23,6 +23,7 @@ namespace NordvikManager.Infrastructure.Interfaces
         DbSet<BattleMapModel> BattleMaps { get; }
         DbSet<CardModel> Cards { get; }
         DbSet<ActionModel> Actions { get; }
+        DbSet<ActionTemplateModel> ActionTemplates { get; }
         DbSet<AddonModel>? Addons { get; set; }
         DbSet<TreeEntryModel> TreeEntries { get; }
         DbSet<ElementDetailModel> ElementsDetail { get; set; }

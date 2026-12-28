@@ -20,6 +20,15 @@ namespace NordvikManager.Domain.Entities.BattleMap
         public string Content { get; set; }
         public string Prefix { get; set; }
         public bool IsEnabled { get; set; }
+        /// <summary>Values the GM sets without touching the steps, as JSON (ActionSettings); each is a variable when it runs.</summary>
+        public string? Settings { get; set; }
+        /// <summary>The template it was made from ("addon:key/template", "builtin:template", "mine:template"); null: none.</summary>
+        public string? Source { get; set; }
+        /// <summary>
+        /// Made from an addon's template: where that addon said it connects (its network when this
+        /// was made). The action keeps to it, also once the addon is gone. Null: no such limit.
+        /// </summary>
+        public AddonNetwork? SourceNetwork { get; set; }
         public GameModel Game { get; set; }
     }
 }

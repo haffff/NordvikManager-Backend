@@ -1,3 +1,4 @@
+using NordvikManager.Domain.Enums;
 using Newtonsoft.Json.Linq;
 
 namespace NordvikManager.Application.Commands.Actions.Find
@@ -10,11 +11,14 @@ namespace NordvikManager.Application.Commands.Actions.Find
     {
         public Guid GameId { get; set; }
 
-        /// <summary>tokens, elements, cards, maps, battleMaps, players, actions or layouts.</summary>
+        /// <summary>tokens, elements, cards, maps, battleMaps, players, actions, layouts, playlists or materials.</summary>
         public string What { get; set; } = "";
 
         public Guid? Id { get; set; }
         public string? Name { get; set; }
+
+        /// <summary>Only things whose name has this in it (case ignored).</summary>
+        public string? NameContains { get; set; }
 
         /// <summary>Only things that have a property with this name (cards, maps, elements, tokens).</summary>
         public string? Property { get; set; }
@@ -59,6 +63,15 @@ namespace NordvikManager.Application.Commands.Actions.Find
 
         /// <summary>Cards: templates are left out unless this is set.</summary>
         public bool IncludeTemplates { get; set; }
+
+        /// <summary>Playlists: only music or only soundboards. Null: both.</summary>
+        public PlaylistKind? PlaylistKind { get; set; }
+
+        /// <summary>Materials: only the one with this key.</summary>
+        public string? Key { get; set; }
+
+        /// <summary>Materials: only this kind (see <see cref="Services.MaterialKinds"/>). Null: all.</summary>
+        public string? MaterialType { get; set; }
     }
 
     /// <summary>The fields each kind of Find result has, for the action editor and the docs.</summary>
@@ -66,14 +79,17 @@ namespace NordvikManager.Application.Commands.Actions.Find
     {
         public static readonly IReadOnlyDictionary<string, string[]> Fields = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["tokens"] = new[] { "id", "name", "x", "y", "w", "h", "cardId", "mapId" },
-            ["elements"] = new[] { "id", "name", "type", "isToken", "x", "y", "w", "h", "cardId", "mapId", "object" },
+            ["tokens"] = new[] { "id", "name", "x", "y", "w", "h", "cardId", "mapId", "hidden" },
+            ["elements"] = new[] { "id", "name", "type", "isToken", "x", "y", "w", "h", "cardId", "mapId", "hidden", "object" },
             ["cards"] = new[] { "id", "name", "key", "isTemplate", "isHidden" },
             ["maps"] = new[] { "id", "name", "gridSize", "width", "height" },
             ["battleMaps"] = new[] { "id", "name", "mapId" },
             ["players"] = new[] { "id", "name", "color", "isOwner" },
             ["actions"] = new[] { "id", "name", "prefix", "hook" },
             ["layouts"] = new[] { "id", "name" },
+            // The last three say what is playing: only the running game knows, so the Find step adds them.
+            ["playlists"] = new[] { "id", "name", "kind", "mode", "shuffle", "repeat", "volume", "trackCount", "state", "currentTrackId", "currentTrackName" },
+            ["materials"] = new[] { "id", "name", "key", "type", "mimeType" },
         };
     }
 }

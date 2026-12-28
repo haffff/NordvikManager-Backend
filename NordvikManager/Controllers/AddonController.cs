@@ -58,6 +58,8 @@ namespace NordvikManager.Controllers
         public class UninstallAddonRequest : AddonEndpoints.UninstallAddonRequest { }
         public class SetEnabledRequest : AddonEndpoints.SetEnabledRequest { }
         public class InstallFromFileRequest : AddonEndpoints.InstallFromFileRequest { }
+        public class ImportActionTemplatesRequest : AddonEndpoints.ImportActionTemplatesRequest { }
+        public class DeleteActionTemplateRequest : AddonEndpoints.DeleteActionTemplateRequest { }
         public class ResolveQueryRequest : AddonEndpoints.ResolveQueryRequest { }
 
         [Route("actions")]
@@ -65,6 +67,23 @@ namespace NordvikManager.Controllers
         // Without a page: every action (the Actions panel lists them all).
         public async Task<IActionResult> GetActions([FromQuery] Guid gameId, int? page)
             => (await endpoints.GetActions(CurrentUser, gameId, page)).ToActionResult();
+
+        [Route("actionTemplates")]
+        [HttpGet]
+        public async Task<IActionResult> GetActionTemplates([FromQuery] Guid gameId)
+            => (await endpoints.GetActionTemplates(CurrentUser, gameId)).ToActionResult();
+
+        /// <summary>POST addon/importActionTemplates — keep templates as the user's own.</summary>
+        [Route("importActionTemplates")]
+        [HttpPost]
+        public async Task<IActionResult> ImportActionTemplates([FromQuery] Guid gameId, [FromBody] ImportActionTemplatesRequest body)
+            => (await endpoints.ImportActionTemplates(CurrentUser, gameId, body)).ToActionResult();
+
+        /// <summary>POST addon/deleteActionTemplate — remove one of the user's own templates.</summary>
+        [Route("deleteActionTemplate")]
+        [HttpPost]
+        public async Task<IActionResult> DeleteActionTemplate([FromBody] DeleteActionTemplateRequest body)
+            => (await endpoints.DeleteActionTemplate(CurrentUser, body)).ToActionResult();
 
         [Route("StepDefinitions")]
         [HttpGet]

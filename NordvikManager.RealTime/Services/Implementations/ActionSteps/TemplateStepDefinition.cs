@@ -21,7 +21,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Template";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "template", "blueprint", "character sheet", "monster", "apply template", "update from template", "card type" };
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string Description => "Creates, changes or deletes a card template, or applies one to a card: switches the card to it, or updates " +
             "the card from its own (its page and token), as the card's Template tab does. Set a template's starting values with Set Properties " +
             "on its id; make cards from it with the Card step. It runs as the game itself: put Require Permission before a Delete players can start.";

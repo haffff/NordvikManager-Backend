@@ -10,9 +10,9 @@ using System.Threading.Tasks;
 
 namespace NordvikManager.Services.Implementations.ActionSteps
 {
-    // Shared by the AddPropertyListItem/RemovePropertyListItem/UpdatePropertyListItem
-    // step definitions — resolving the target list property and parsing the JSON
-    // "Fields" step-data field is identical across all three.
+    // For the Property List step:
+    // resolving the target list property and parsing the JSON
+    // "Fields" step-data field.
     internal static class PropertyListStepHelper
     {
         // Matches PropertiesHandler.cs's _camelSerializer — the wire contract every
@@ -35,7 +35,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
             var property = result?.FirstOrDefault();
             if (property?.Id == null)
                 throw new ActionProcessException(
-                    $"{stepName}: list property '{propertyName}' not found on entity '{parentId}' — create it first with a Set Property step (Value: \"[]\").");
+                    $"{stepName}: list property '{propertyName}' not found on entity '{parentId}' — create it first with a Property step (Value: \"[]\").");
 
             return property.Id.Value;
         }

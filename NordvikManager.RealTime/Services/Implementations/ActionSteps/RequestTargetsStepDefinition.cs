@@ -25,7 +25,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Request Targets";
         public string Value => "RequestTargets";
         public IReadOnlyList<string> Keywords => new[] { "pick", "choose", "select", "target", "tokens", "creatures", "click" };
-        public string Category => "Control Flow";
+        public string Category => StepCategories.Ask;
         public string Description => "Asks a player to pick tokens (or, with Target element, any elements) on the map (e.g. up to 3 creatures to bless) and waits. " +
             "Candidates limits what can be picked. Cancelling stops the action unless Stop If Cancelled is off.";
         public string? Summary => "Ask[ {Player}] to pick targets[ (up to {Max})][: {Message}][ → {Output}]";

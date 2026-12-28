@@ -20,14 +20,14 @@ using Xunit;
 
 namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 {
-    // Covers the Play Sound / Stop Sound action steps, added so an action can trigger a
+    // Covers the Sound action step, added so an action can trigger a
     // soundboard one-shot (e.g. "on crit, play horn") for everyone or a single player,
     // emitting the same sound_play / sound_stop event the soundboard panel does.
     public class SoundStepDefinitionsTests
     {
         private readonly Mock<IMediator> _mediator = new();
-        private readonly PlaySoundStepDefinition _play = new();
-        private readonly StopSoundStepDefinition _stop = new();
+        private readonly SoundStepDefinition _play = new();
+        private readonly SoundStepDefinition _stop = new();
 
         public SoundStepDefinitionsTests()
         {
@@ -38,8 +38,8 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         private static ActionStep MakeStep(string type, string resourceId, string player = null) =>
             new ActionStep
             {
-                Type = type,
-                Data = JObject.FromObject(new { ResourceId = resourceId, Player = player }),
+                Type = "Sound",
+                Data = JObject.FromObject(new { Operation = type, ResourceId = resourceId, Player = player }),
             };
 
         private static Mock<IPlayerConnection> AddPlayer(GameLobby lobby, out PlayerDTO player, string name = "Alice")
@@ -59,7 +59,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public async Task PlaySound_InvalidResourceId_Throws(string? resourceId)
         {
             await Assert.ThrowsAsync<ActionProcessException>(() =>
-                _play.Execute(_mediator.Object, new(), TestLobby.Create(), MakeStep("PlaySound", resourceId)));
+                _play.Execute(_mediator.Object, new(), TestLobby.Create(), MakeStep("Play", resourceId)));
         }
 
         [Fact]
@@ -69,7 +69,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var conn = AddPlayer(lobby, out _);
             var resourceId = Guid.NewGuid();
 
-            await _play.Execute(_mediator.Object, new(), lobby, MakeStep("PlaySound", resourceId.ToString()));
+            await _play.Execute(_mediator.Object, new(), lobby, MakeStep("Play", resourceId.ToString()));
 
             conn.Verify(c => c.SendMessageToPlayer(It.Is<WebSocketCommand>(cmd =>
                 cmd.Command == "sound_play" &&
@@ -84,7 +84,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var bobConn = AddPlayer(lobby, out _, "Bob");
 
             await _play.Execute(_mediator.Object, new(), lobby,
-                MakeStep("PlaySound", Guid.NewGuid().ToString(), player: "Alice"));
+                MakeStep("Play", Guid.NewGuid().ToString(), player: "Alice"));
 
             aliceConn.Verify(c => c.SendMessageToPlayer(It.IsAny<object>()), Times.Once);
             bobConn.Verify(c => c.SendMessageToPlayer(It.IsAny<object>()), Times.Never);
@@ -98,7 +98,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
 
             await Assert.ThrowsAsync<ActionProcessException>(() =>
                 _play.Execute(_mediator.Object, new(), lobby,
-                    MakeStep("PlaySound", Guid.NewGuid().ToString(), player: "Nobody")));
+                    MakeStep("Play", Guid.NewGuid().ToString(), player: "Nobody")));
         }
 
         [Fact]
@@ -108,7 +108,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var conn = AddPlayer(lobby, out _);
             var resourceId = Guid.NewGuid();
 
-            await _stop.Execute(_mediator.Object, new(), lobby, MakeStep("StopSound", resourceId.ToString()));
+            await _stop.Execute(_mediator.Object, new(), lobby, MakeStep("Stop", resourceId.ToString()));
 
             conn.Verify(c => c.SendMessageToPlayer(It.Is<WebSocketCommand>(cmd =>
                 cmd.Command == "sound_stop" &&
@@ -119,18 +119,22 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         public async Task StopSound_InvalidResourceId_Throws()
         {
             await Assert.ThrowsAsync<ActionProcessException>(() =>
-                _stop.Execute(_mediator.Object, new(), TestLobby.Create(), MakeStep("StopSound", "nope")));
+                _stop.Execute(_mediator.Object, new(), TestLobby.Create(), MakeStep("Stop", "nope")));
         }
 
-        [Fact]
-        public void Definitions_ExposeAudioCategoryMetadata()
+        [Theory]
+        [InlineData(null, 1)]
+        [InlineData("Alice", 0)]
+        public async Task StopAll_StopsEverySound_ForEveryoneOrOnePlayer(string? player, int bobHears)
         {
-            Assert.Equal("PlaySound", _play.Value);
-            Assert.Equal("StopSound", _stop.Value);
-            Assert.Equal("Audio", _play.Category);
-            Assert.Equal("Audio", _stop.Category);
-            Assert.Equal(typeof(NordvikManager.Services.Implementations.ActionBody.Data.PlaySoundStepData), _play.DataType);
-            Assert.Equal(typeof(NordvikManager.Services.Implementations.ActionBody.Data.StopSoundStepData), _stop.DataType);
+            var lobby = TestLobby.Create();
+            var alice = AddPlayer(lobby, out _, "Alice");
+            var bob = AddPlayer(lobby, out _, "Bob");
+
+            await _stop.Execute(_mediator.Object, new(), lobby, MakeStep("StopAll", null!, player));
+
+            alice.Verify(c => c.SendMessageToPlayer(It.Is<WebSocketCommand>(cmd => cmd.Command == "sound_stop_all")), Times.Once);
+            bob.Verify(c => c.SendMessageToPlayer(It.IsAny<object>()), Times.Exactly(bobHears));
         }
 
         [Fact]

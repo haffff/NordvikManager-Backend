@@ -22,7 +22,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Playlist";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "music", "playlist", "audio", "ambience", "play", "pause", "stop", "next track", "skip" };
-        public string Category => "Audio";
+        public string Category => StepCategories.Sound;
         public string Description => "Plays (or resumes, if paused), pauses or stops a music playlist for everyone in the game, " +
             "or moves it to its next or previous track.";
         public string? Summary => "{Operation} playlist {PlaylistId}";

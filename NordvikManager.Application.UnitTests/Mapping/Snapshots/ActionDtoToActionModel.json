@@ -9,7 +9,10 @@
     "IsEnabled": true,
     "Name": "text3",
     "Path": "text4",
-    "Prefix": "text8"
+    "Prefix": "text8",
+    "Settings": "text11",
+    "Source": "text12",
+    "SourceNetwork": null
   },
   "filled": {
     "Content": "text10",
@@ -21,7 +24,10 @@
     "IsEnabled": true,
     "Name": "text3",
     "Path": "text4",
-    "Prefix": "text8"
+    "Prefix": "text8",
+    "Settings": "text11",
+    "Source": "text12",
+    "SourceNetwork": null
   },
   "fresh": {
     "Content": null,
@@ -33,6 +39,9 @@
     "IsEnabled": false,
     "Name": null,
     "Path": null,
-    "Prefix": null
+    "Prefix": null,
+    "Settings": null,
+    "Source": null,
+    "SourceNetwork": null
   }
 }

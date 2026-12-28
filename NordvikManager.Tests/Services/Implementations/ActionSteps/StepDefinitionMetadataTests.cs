@@ -52,7 +52,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var arg = Arg(step, argument).Arg;
 
-            Assert.Equal(("Shape", shapes), (arg.ConditionField, arg.ConditionValue));
+            Assert.Equal(new[] { shapes }, arg.Conditions!.Where(c => c.Field == "Shape").Select(c => c.Value));
             Assert.Equal("circle", Arg(step, "Shape").Arg.Default);
         }
 
@@ -79,9 +79,9 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         {
             var arg = Arg("Find", "Height").Arg;
 
-            var condition = Assert.Single(arg.Conditions!);
-            Assert.Equal(("Shape", "rect"), (condition.Field, condition.Value));
-            Assert.Null(Arg("Find", "Shape").Arg.Conditions);
+            Assert.Equal(new[] { ("What", "tokens|elements"), ("Shape", "rect") }, arg.Conditions!.Select(c => (c.Field, c.Value)));
+            Assert.Equal(new[] { ("What", "tokens|elements") }, Arg("Find", "Shape").Arg.Conditions!.Select(c => (c.Field, c.Value)));
+            Assert.Null(Arg("Find", "Name").Arg.Conditions);
         }
 
         // ── What a step gives back: the editor shows it under the step and in the variables panel ──
@@ -105,7 +105,22 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             Assert.Equal("What", output.FieldsBy);
             Assert.Contains("cardId", output.FieldsByValue["tokens"]);
             Assert.Contains("isTemplate", output.FieldsByValue["cards"]);
+            Assert.Contains("currentTrackName", output.FieldsByValue["playlists"]);
+            Assert.Contains("mimeType", output.FieldsByValue["materials"]);
             Assert.Equal("First", output.SingleWhen);
+        }
+
+        // A ShowIf naming a kind Find doesn't know would hide its field for good.
+        [Fact]
+        public void Find_FieldsAreShownForKindsItKnows()
+        {
+            var find = StepDefinitionMetadata.Build(AllSteps().Single(s => s.Value == "Find"));
+            var kinds = Arg("Find", "Output").Arg.Output.FieldsByValue.Keys;
+
+            var unknown = find.Arguments.SelectMany(a => a.Conditions ?? Array.Empty<NordvikManager.Models.ArgumentCondition>())
+                .Where(c => c.Field == "What").SelectMany(c => c.Value.Split('|')).Except(kinds);
+
+            Assert.Empty(unknown);
         }
 
         [Fact]
@@ -121,7 +136,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Theory]
         [InlineData("RunScript", "Output", "script")]
         [InlineData("ForEach", "ItemName", "item")]
-        [InlineData("GetPropertyValue", "Output", "value")]
+        [InlineData("Property", "Output", "value")]
         [InlineData("SendRequest", "Output", "object")]
         public void OutputKinds(string step, string arg, string kind)
         {
@@ -141,12 +156,21 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [Theory]
         [InlineData("Find", "tokens")]
         [InlineData("Find", "monsters")]
+        [InlineData("Find", "playlists")]
+        [InlineData("Find", "materials")]
         [InlineData("RollDice", "random")]
-        [InlineData("GetPropertyValue", "hp")]
+        [InlineData("Property", "hp")]
         [InlineData("RequestUserInput", "ask")]
         public void Keywords_SayWhatAStepIsFor(string step, string keyword)
         {
             Assert.Contains(keyword, StepDefinitionMetadata.Build(AllSteps().Single(s => s.Value == step)).Keywords);
+        }
+
+        // The editor orders and colours exactly these groups (editorTheme.js).
+        [Fact]
+        public void EveryStep_IsInAGroupThePickerKnows()
+        {
+            Assert.Empty(AllSteps().Where(s => !StepCategories.All.Contains(s.Category)).Select(s => $"{s.Value}: {s.Category}"));
         }
 
         [Fact]
@@ -221,7 +245,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
         [InlineData("GetConnectedPlayers", "Value")]
         [InlineData("SetVariable", "Name")]
         [InlineData("ForEach", "ItemName")]
-        [InlineData("GetPropertyValue", "Output")]
+        [InlineData("Property", "Output")]
         [InlineData("RollDice", "OutputVariable")]
         public void VariableCreatingArguments_AreMarkedAsOutputs(string step, string arg)
         {
@@ -242,7 +266,7 @@ namespace NordvikManager.Tests.Services.Implementations.ActionSteps
             var hooks = HookInfo.GetAll();
             Assert.NotEmpty(hooks);
             Assert.Empty(hooks.Where(h => h.Variables.Length == 0).Select(h => h.Key));
-            Assert.Equal(new[] { "ChatCommand", "ChatArgs", "ChatText", "Player" },
+            Assert.Equal(new[] { "ChatCommand", "ChatArgs", "ChatText", "Player", "battleMapId", "mapId" },
                 hooks.Single(h => h.Key == nameof(Hook.ChatCommand)).Variables);
         }
 

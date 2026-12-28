@@ -1,4 +1,5 @@
-﻿using NordvikManager.Application.Exceptions;
+﻿using NordvikManager.Application.ActionTemplates;
+using NordvikManager.Application.Exceptions;
 using NordvikManager.Enums;
 using NordvikManager.Application.Mapping;
 using NordvikManager.Application.Extension;
@@ -33,6 +34,19 @@ namespace NordvikManager.Application.Commands.Actions
             var action = mapper.Map<ActionModel>(request.Action);
             action.Id = default;
             action.HookFilter = hookFilter;
+            action.Settings = ActionSettings.Normalize(request.Action.Settings);
+            action.Source = string.IsNullOrWhiteSpace(request.Action.Source) ? null : request.Action.Source;
+            if (ActionSource.OfAddon(action.Source) is { } from)
+            {
+                // What the addon declared about its network goes with its template's steps.
+                var addon = await dbContext.Games.Where(g => g.Id == request.GameId).SelectMany(g => g.Addons)
+                    .Where(a => a.Key == from.AddonKey && a.ActionTemplates!.Any(t => t.Key == from.TemplateKey))
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (addon == null)
+                    throw WrongArgumentsException.Because($"The addon '{from.AddonKey}' or its template '{from.TemplateKey}' isn't in this game any more.");
+                action.SourceNetwork = addon.Network;
+            }
 
             action.Game = game;
             dbContext.Actions.Add(action);
@@ -44,6 +58,11 @@ namespace NordvikManager.Application.Commands.Actions
             // The owner (and through their row, every co-GM) keeps full rights on it.
             if (game.MasterId != Guid.Empty && game.MasterId != request.Player.Id)
                 action.SetPermissions(game.MasterId, Permission.All);
+            if (request.Action.GenericPermission.HasValue)
+            {
+                action.ClearPermissions(Guid.Empty);
+                action.SetGlobalPermission(request.Action.GenericPermission.Value);
+            }
 
             return (CommandResponse.Ok, action.Id);
         }

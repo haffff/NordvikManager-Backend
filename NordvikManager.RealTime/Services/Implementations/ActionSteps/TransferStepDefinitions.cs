@@ -19,7 +19,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Value => "Duplicate";
         public IReadOnlyList<string> Keywords => new[] { "copy", "clone", "map", "card", "soundboard", "playlist" };
         public string Description => "Copies a map (with everything on it), card, template, custom view, playlist or soundboard, storing the copy's id in a variable.";
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string? Summary => "Copy {Kind} {Id}[ as {Name}][ → {Output}]";
         public Type DataType => typeof(DuplicateStepData);
 
@@ -75,7 +75,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Value => "ImportJson";
         public IReadOnlyList<string> Keywords => new[] { "import", "export", "json", "map", "soundboard", "ship", "addon" };
         public string Description => "Imports a map, card, playlist or soundboard from an exported file (Export JSON) in the game, e.g. one an addon ships, storing the new id in a variable.";
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string? Summary => "Import {Resource}[ into {Folder}][ → {Output}]";
         public Type DataType => typeof(ImportJsonStepData);
 

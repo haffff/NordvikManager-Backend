@@ -20,7 +20,7 @@ namespace NordvikManager.Services.Implementations.ActionSteps
         public string Name => "Material";
         public string Value => Step;
         public IReadOnlyList<string> Keywords => new[] { "resource", "text", "file", "save", "store", "config", "json", "read material", "delete material" };
-        public string Category => "Data";
+        public string Category => StepCategories.Data;
         public string Description => "Saves text as a material under a unique key (overwriting it if the key exists), updates a material's text, " +
             "reads one (by key or ID) into a variable, or permanently deletes one with its tree entries.";
         public string? Summary => "{Operation} material[ {Key}][ {ResourceId}][ → {OutputVariable}]";
